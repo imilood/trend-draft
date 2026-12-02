@@ -1,0 +1,28 @@
+<!doctype html><meta charset=utf-8>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;700&family=Nunito:wght@500;700;900&family=Space+Grotesk:wght@700&family=Vazirmatn:wght@400;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#888;display:flex;gap:18px;padding:18px;font-family:Inter,Vazirmatn}
+.p{width:340px;min-height:640px;padding:18px;box-sizing:border-box;border-radius:28px;display:flex;flex-direction:column;gap:12px}
+.lab{font:700 11px Inter;opacity:.6;letter-spacing:1px}
+h1{margin:0;font-size:26px}.sub{font-size:13px;opacity:.7}
+.slots{display:flex;gap:8px}.s{flex:1;height:92px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px}
+.s b{font-size:15px}.dot{width:34px;height:34px;border-radius:50%}
+.row{display:flex;align-items:center;gap:10px;padding:10px;font-size:14px}
+.btn{padding:14px;text-align:center;font-size:15px;margin-top:auto}
+.fa{direction:rtl;font-family:Vazirmatn;font-size:13px;opacity:.85}
+.note{font-size:11px;opacity:.7}
+/* Aave: dark obsidian, violet pills, 400-500, no shadows */
+.aave{background:#221d1d;color:#fff;font-weight:400}.aave h1{font-weight:500;letter-spacing:-1px}.aave .s{border:1px solid #636161;border-radius:20px}.aave .s.f{background:#0f0f10;border-color:#998eff}.aave .dot{background:#998eff}.aave .row{border-radius:20px;background:#0f0f10}.aave .btn{background:#998eff;color:#0f0f10;border-radius:1584px;font-weight:500}
+/* Duolingo: white, green 3D buttons, thick outlines, rounded */
+.duo{background:#fff;color:#3c3c3c;font-family:Nunito,Vazirmatn;font-weight:700}.duo h1{font-weight:900;color:#58cc02}.duo .s{border:2px solid #e5e5e5;border-bottom-width:4px;border-radius:16px}.duo .s.f{border-color:#58cc02;background:#d7ffb8}.duo .dot{background:#1cb0f6}.duo .row{border:2px solid #e5e5e5;border-bottom-width:4px;border-radius:16px}.duo .btn{background:#58cc02;color:#fff;border-radius:16px;box-shadow:0 4px 0 #46a302;font-weight:900;letter-spacing:.05em}
+/* Phantom: midnight violet, pastel accents, pill */
+.ph{background:#3c315b;color:#fdfcfe;font-weight:300}.ph h1{font-weight:300;letter-spacing:-1px}.ph .s{border-radius:24px;background:#2d2447}.ph .s.f{background:#e2dffe;color:#3c315b}.ph .dot{background:#ab9ff2}.ph .row{background:#2d2447;border-radius:24px}.ph .btn{background:#ab9ff2;color:#1c1c1c;border-radius:100px;font-weight:400}
+/* Rainbow: cotton candy light, rounded, hot pink/orange */
+.rb{background:linear-gradient(#cdeeff,#f1e6ff);color:#0f101a;font-family:Nunito,Vazirmatn;font-weight:800}.rb h1{font-weight:900}.rb .s{background:#fff;border-radius:28px;box-shadow:0 4px 14px rgba(0,0,0,.08)}.rb .s.f{background:#ff54bb;color:#fff}.rb .dot{background:#ff8a00}.rb .row{background:#fff;border-radius:28px}.rb .btn{background:#ff8a00;color:#fff;border-radius:40px;font-weight:900}
+/* Whop: cream, orange sticker button with hard shadow, grotesk display */
+.wh{background:#f9f9f9;color:#202020;font-weight:500}.wh h1{font-family:"Space Grotesk";letter-spacing:-1.2px}.wh .s{background:#fff;border:2px solid #202020;border-radius:16px}.wh .s.f{background:#fa4616;color:#fff}.wh .dot{background:#202020}.wh .row{background:#fff;border:2px solid #e1e4e8;border-radius:16px}.wh .btn{background:#fa4616;color:#fff;border-radius:8px;box-shadow:0 3px 0 #b62600;font-weight:700}
+</style>
+<script>
+const names={aave:'AAVE · e352ec32 (his pick)',duo:'DUOLINGO · 95b472c5',ph:'PHANTOM (dusk) · 80028bf5',rb:'RAINBOW · 1680693c',wh:'WHOP · 9eeab5f0'};
+document.addEventListener('DOMContentLoaded',()=>{for(const k in names){document.body.insertAdjacentHTML('beforeend',`<div class="p ${k}"><div class=lab>${names[k]}</div><h1>Tomorrow's draft</h1><div class=sub>Pick 3 coins you think will trend</div><div class=slots><div class="s f"><div class=dot></div><b>MON</b></div><div class="s f"><div class=dot></div><b>XAUT</b></div><div class=s>+<span>Empty</span></div></div><div class=row><div class=dot></div><div><b>Flare</b> FLR<br><span class=note>#105 · +1.6%</span></div><span style="margin-left:auto">🔥 #3</span></div><div class=row><div class=dot></div><div><b>Pendle</b> PENDLE<br><span class=note>#149 · -1.3%</span></div><span style="margin-left:auto">+</span></div><div class="fa">۳ کوینی که فکر می‌کنی فردا ترند می‌شوند را انتخاب کن</div><div class=btn>Pick 1 more</div></div>`)}});
+</script>
