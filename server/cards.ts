@@ -8,7 +8,8 @@ import { now, cutoffMs } from './clock.ts';
 import type { RoundScore } from './game.ts';
 
 const FONT_DIR = path.resolve(import.meta.dirname, '../assets/fonts');
-const fontFiles = ['BeVietnamPro-Regular.ttf', 'BeVietnamPro-Bold.ttf', 'BeVietnamPro-ExtraBold.ttf'].map((f) => path.join(FONT_DIR, f)).filter((f) => fs.existsSync(f));
+// Inter (Latin), Vazirmatn (Persian). Both SIL OFL, see assets/fonts/README.md.
+const fontFiles = ['Inter-Regular.ttf', 'Inter-Medium.ttf', 'InterDisplay-Medium.ttf', 'Vazirmatn-Medium.ttf', 'Vazirmatn-SemiBold.ttf'].map((f) => path.join(FONT_DIR, f)).filter((f) => fs.existsSync(f));
 const W = 1080, H = 1350;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]!));
 const fmtDate = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -36,34 +37,46 @@ async function logoDataUri(coin: { id: string; thumb: string | null }): Promise<
   logoMem.set(coin.id, uri);
   return uri;
 }
-const palette = ['#7C5CFF', '#22C55E', '#F59E0B', '#EC4899', '#06B6D4', '#EF4444'];
+
+// Aave style tokens (design/DESIGN.md). Cards use the dual surface: lavender wash on top, Obsidian sheet below.
+const C = { violet: '#998eff', violetInk: '#5a4bdb', obsidian: '#221d1d', inkwell: '#0f0f10', raised: '#2b2525', lavender: '#ece6ff', iron: '#636161', ash: '#bcbbbb', pewter: '#8f8e8e',
+  hit: '#86c9ad', miss: '#d08f94', gold: '#dcc17f', streak: '#e0a584' };
+const F = { r: 'Inter, Vazirmatn', m: 'Inter Medium, Vazirmatn', d: 'Inter Display, Vazirmatn' };
+const T = (x: number, y: number, size: number, fill: string, txt: string, o: { f?: keyof typeof F; a?: 'start' | 'middle' | 'end'; ls?: number } = {}) =>
+  `<text x="${x}" y="${y}" font-family="${F[o.f ?? 'm']}" font-size="${size}" fill="${fill}" text-anchor="${o.a ?? 'start'}"${o.ls ? ` letter-spacing="${o.ls}"` : ''}>${txt}</text>`;
+/** Outlined or tinted pill with an estimated width (resvg has no text measuring). Returns svg and width. */
+function pill(x: number, y: number, txt: string, o: { fg: string; fill?: string; stroke?: string; size?: number; a?: 'start' | 'end' }): { svg: string; w: number } {
+  const size = o.size ?? 28, h = size + 28, w = Math.round(txt.length * size * 0.56 + 44);
+  const px = o.a === 'end' ? x - w : x;
+  return { w, svg: `<rect x="${px}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="${o.fill ?? 'none'}"${o.stroke ? ` stroke="${o.stroke}" stroke-width="2"` : ''}/>${T(px + w / 2, y + size + 6, size, o.fg, txt, { a: 'middle' })}` };
+}
 async function coinBadge(coin: { id: string; symbol: string; thumb: string | null }, cx: number, cy: number, r: number): Promise<string> {
   const uri = await logoDataUri(coin);
   const clip = `clip${Math.abs(cx * 31 + cy)}`;
-  if (uri) return `<clipPath id="${clip}"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath><circle cx="${cx}" cy="${cy}" r="${r + 3}" fill="#fff" opacity=".9"/><image href="${uri}" x="${cx - r}" y="${cy - r}" width="${r * 2}" height="${r * 2}" clip-path="url(#${clip})"/>`;
-  const col = palette[[...coin.id].reduce((a, c) => a + c.charCodeAt(0), 0) % palette.length];
-  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${col}"/><text x="${cx}" y="${cy + r * 0.3}" text-anchor="middle" font-size="${r * 0.85}" font-weight="800" fill="#fff">${esc(coin.symbol.slice(0, 3))}</text>`;
+  if (uri) return `<clipPath id="${clip}"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath><circle cx="${cx}" cy="${cy}" r="${r + 3}" fill="#fff" opacity=".95"/><image href="${uri}" x="${cx - r}" y="${cy - r}" width="${r * 2}" height="${r * 2}" clip-path="url(#${clip})"/>`;
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${C.violet}" fill-opacity=".2"/>${T(cx, cy + r * 0.3, r * 0.72, C.violet, esc(coin.symbol.slice(0, 3)), { a: 'middle' })}`;
 }
 
-const bg = (accent = '#7C5CFF') => `
-<defs>
-  <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B1020"/><stop offset=".6" stop-color="#171046"/><stop offset="1" stop-color="#2A1065"/></linearGradient>
-  <radialGradient id="glow" cx=".85" cy=".1" r=".7"><stop offset="0" stop-color="${accent}" stop-opacity=".55"/><stop offset="1" stop-color="${accent}" stop-opacity="0"/></radialGradient>
-</defs>
-<rect width="${W}" height="${H}" fill="url(#g)"/><rect width="${W}" height="${H}" fill="url(#glow)"/>`;
-const header = (sub: string) => `
-<text x="72" y="118" font-size="40" font-weight="800" fill="#fff" letter-spacing="2">TREND<tspan fill="#A78BFA">&#160;DRAFT</tspan></text>
-<text x="${W - 72}" y="118" text-anchor="end" font-size="30" font-weight="700" fill="#A5B4FC">${esc(sub)}</text>`;
-const footer = (line: string) => `
-<rect x="72" y="${H - 190}" width="${W - 144}" height="2" fill="#fff" opacity=".12"/>
-<text x="72" y="${H - 130}" font-size="32" font-weight="700" fill="#fff">${esc(line)}</text>
-<text x="72" y="${H - 78}" font-size="26" fill="#A5B4FC">Free to play · no money · picks committed on Solana</text>
-<text x="72" y="${H - 38}" font-size="24" fill="#8B93B8">Data by CoinGecko</text>
-<text x="${W - 72}" y="${H - 38}" text-anchor="end" font-size="26" font-weight="700" fill="#A78BFA">${esc(config.botUsername ? 't.me/' + config.botUsername : 'Telegram Mini App')}</text>`;
+
+/** Dual surface: lavender wash (white -> #ece6ff) on top, hard edge into a rounded Obsidian sheet. */
+const shell = (sheetY: number, sub: string) => `
+<defs><linearGradient id="wash" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="${C.lavender}"/></linearGradient></defs>
+<rect width="${W}" height="${H}" fill="${C.obsidian}"/>
+<rect width="${W}" height="${sheetY + 80}" fill="url(#wash)"/>
+<rect x="0" y="${sheetY}" width="${W}" height="${H - sheetY + 120}" rx="56" fill="${C.obsidian}"/>
+<text x="72" y="116" font-family="${F.m}" font-size="42" fill="${C.obsidian}" letter-spacing="-1">Trend<tspan fill="${C.violetInk}">&#160;Draft</tspan></text>
+${pill(W - 72, 70, sub, { fg: C.obsidian, stroke: C.violet, size: 26, a: 'end' }).svg}`;
+
+const footer = (cta: string) => `
+<rect x="72" y="${H - 236}" width="456" height="92" rx="46" fill="${C.violet}"/>
+${T(300, H - 236 + 59, 32, C.inkwell, esc(cta), { a: 'middle' })}
+${T(W - 72, H - 236 + 59, 30, C.ash, esc(config.botUsername ? 't.me/' + config.botUsername : 'Telegram Mini App'), { a: 'end', f: 'r' })}
+${T(72, H - 92, 26, C.ash, 'Free to play · no money · picks committed on Solana', { f: 'r' })}
+${T(72, H - 52, 24, C.pewter, 'Data by CoinGecko', { f: 'r' })}`;
 
 function render(svgInner: string): Buffer {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Be Vietnam Pro">${svgInner}</svg>`;
-  const r = new Resvg(svg, { font: { fontFiles, loadSystemFonts: false, defaultFontFamily: 'Be Vietnam Pro' }, fitTo: { mode: 'width', value: W } });
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${F.r}">${svgInner}</svg>`;
+  const r = new Resvg(svg, { font: { fontFiles, loadSystemFonts: false, defaultFontFamily: 'Inter' }, fitTo: { mode: 'width', value: W } });
   return Buffer.from(r.render().asPng());
 }
 
@@ -74,21 +87,27 @@ export async function resultCard(userId: number, date: string): Promise<Buffer |
   const season = R.userSeasonTotals(userId, date);
   const rows = await Promise.all(sc.picks.map(async (p, i) => {
     const coin = R.getCoin(p.coinId)!;
-    const y = 420 + i * 190;
+    const y = 604 + i * 168;
     const chip = p.hit ? `Trended · best rank #${p.bestRank}` : 'Did not trend';
-    return `<rect x="72" y="${y}" width="${W - 144}" height="160" rx="32" fill="#fff" opacity="${p.hit ? '.10' : '.05'}"/>
-      ${await coinBadge(coin, 164, y + 80, 52)}
-      <text x="244" y="${y + 74}" font-size="42" font-weight="800" fill="#fff">${esc(coin.name.slice(0, 18))}</text>
-      <text x="244" y="${y + 120}" font-size="28" fill="${p.hit ? '#4ADE80' : '#F87171'}" font-weight="700">${esc(chip)}${p.contrarian > 0 ? '  ·  rare pick +' + p.contrarian : ''}</text>
-      <text x="${W - 110}" y="${y + 98}" text-anchor="end" font-size="52" font-weight="800" fill="${p.hit ? '#fff' : '#6B7280'}">+${p.points}</text>`;
+    return `<rect x="72" y="${y}" width="${W - 144}" height="146" rx="44" fill="${C.inkwell}"/>
+      ${await coinBadge(coin, 164, y + 73, 46)}
+      ${T(238, y + 66, 40, '#ffffff', esc(coin.name.slice(0, 18)))}
+      ${T(238, y + 110, 28, p.hit ? C.hit : C.miss, esc(chip) + (p.contrarian > 0 ? esc(`  ·  rare pick +${p.contrarian}`) : ''), { f: 'r' })}
+      ${T(W - 112, y + 88, 48, p.hit ? '#ffffff' : C.pewter, `+${p.points}`, { a: 'end', f: 'd', ls: -1.5 })}`;
   }));
-  const extras = [sc.perfect ? `Perfect draft +${sc.perfect}` : '', sc.streakBonus ? `${sc.streak}-day streak +${sc.streakBonus}` : ''].filter(Boolean).join('   ·   ');
-  const svg = `${bg(sc.hits ? '#22C55E' : '#7C5CFF')}${header(fmtDate(date))}
-    <text x="72" y="230" font-size="38" font-weight="700" fill="#C4B5FD">${esc(u.first_name.slice(0, 22))}'s results</text>
-    <text x="72" y="355" font-size="150" font-weight="800" fill="#fff">${sc.total}<tspan font-size="48" fill="#A5B4FC" dx="14">points</tspan></text>
+  const pills: string[] = [];
+  let px = 72;
+  const add = (txt: string, o: Parameters<typeof pill>[3]) => { const p = pill(px, 440, txt, { size: 26, ...o }); pills.push(p.svg); px += p.w + 14; };
+  add(sc.hits ? `${sc.hits} of ${sc.picks.length} trended` : 'No hits today', { fg: sc.hits ? '#1f6b50' : '#8e3a44', fill: sc.hits ? 'rgba(134,201,173,.30)' : 'rgba(208,143,148,.28)' });
+  if (sc.streak > 1) add(`${sc.streak}-day streak${sc.streakBonus ? ' +' + sc.streakBonus : ''}`, { fg: '#8c4520', fill: 'rgba(224,165,132,.35)' });
+  if (sc.perfect) add(`Perfect draft +${sc.perfect}`, { fg: C.violetInk, fill: 'rgba(153,142,255,.22)' });
+  if (px < 640) add(season.rank ? `Season ${season.season.n} · #${season.rank}` : `Season ${season.season.n}`, { fg: C.obsidian, stroke: C.violet });
+  const svg = `${shell(540, fmtDate(date))}
+    ${T(72, 210, 32, C.iron, esc(u.first_name.slice(0, 22)), { f: 'r' })}
+    <text x="72" y="392" font-family="${F.d}" font-size="200" fill="${C.obsidian}" letter-spacing="-10">${sc.total}<tspan font-family="${F.r}" font-size="44" fill="${C.iron}" letter-spacing="0" dx="28">points</tspan></text>
+    ${pills.join('')}
     ${rows.join('')}
-    <text x="72" y="1018" font-size="30" font-weight="700" fill="#FDE68A">${esc(extras || (sc.hits ? `${sc.hits} of ${sc.picks.length} trended` : 'Every coin was a miss. Tomorrow is a new draft.'))}</text>
-    ${footer(season.rank ? `Season ${season.season.n}: #${season.rank} with ${season.total} pts` : `Season ${season.season.n}`)}`;
+    ${footer('Play on Telegram')}`;
   return render(svg);
 }
 
@@ -100,37 +119,39 @@ export async function draftCard(userId: number, date: string): Promise<Buffer | 
   const reveal = now() >= cutoffMs(date);
   const rows = await Promise.all(d.coinIds.map(async (id, i) => {
     const coin = R.getCoin(id)!;
-    const y = 360 + i * 210;
-    const badge = reveal ? await coinBadge(coin, 170, y + 90, 58) : `<circle cx="170" cy="${y + 90}" r="58" fill="#7C5CFF" opacity=".55"/><text x="170" y="${y + 112}" text-anchor="middle" font-size="64" font-weight="800" fill="#fff">?</text>`;
-    return `<rect x="72" y="${y}" width="${W - 144}" height="180" rx="36" fill="#fff" opacity=".10"/>
+    const y = 548 + i * 178;
+    const badge = reveal ? await coinBadge(coin, 170, y + 80, 54) : `<circle cx="170" cy="${y + 80}" r="54" fill="${C.violet}" fill-opacity=".2"/>${T(170, y + 102, 60, C.violet, '?', { a: 'middle' })}`;
+    return `<rect x="72" y="${y}" width="${W - 144}" height="160" rx="44" fill="${C.inkwell}"/>
       ${badge}
-      <text x="258" y="${y + 86}" font-size="48" font-weight="800" fill="#fff">${reveal ? esc(coin.name.slice(0, 17)) : 'Sealed pick #' + (i + 1)}</text>
-      <text x="258" y="${y + 136}" font-size="30" fill="#A5B4FC">${reveal ? esc(coin.symbol) + (coin.mcap_rank ? '  ·  rank #' + coin.mcap_rank : '') : 'Revealed at 00:00 UTC'}</text>`;
+      ${T(260, y + 76, 44, '#ffffff', reveal ? esc(coin.name.slice(0, 17)) : 'Sealed pick #' + (i + 1))}
+      ${T(260, y + 122, 28, C.ash, reveal ? esc(coin.symbol) + (coin.mcap_rank ? '  ·  rank #' + coin.mcap_rank : '') : 'Revealed at 00:00 UTC', { f: 'r' })}`;
   }));
-  const svg = `${bg()}${header(fmtDate(date))}
-    <text x="72" y="230" font-size="38" font-weight="700" fill="#C4B5FD">${esc(u.first_name.slice(0, 22))} ${reveal ? 'thinks these will trend' : 'sealed a draft'}</text>
-    <text x="72" y="310" font-size="64" font-weight="800" fill="#fff">${reveal ? 'My draft for ' + esc(fmtDate(date)) : 'Which 3 coins will trend?'}</text>
+  const [l1, l2] = reveal ? ['My draft for', esc(fmtDate(date))] : ['Which 3 coins', 'will trend?'];
+  const svg = `${shell(488, fmtDate(date))}
+    ${T(72, 210, 32, C.iron, esc(u.first_name.slice(0, 22)) + (reveal ? ' thinks these will trend' : ' sealed a draft'), { f: 'r' })}
+    ${T(72, 316, 96, C.obsidian, l1, { f: 'd', ls: -4.5 })}
+    ${T(72, 412, 96, C.obsidian, l2, { f: 'd', ls: -4.5 })}
     ${rows.join('')}
-    <text x="72" y="1040" font-size="34" font-weight="700" fill="#FDE68A">Can you out-predict me? Draft yours.</text>
-    ${footer(reveal ? 'Locked at 00:00 UTC · results next day' : 'Sealed on Solana at 00:00 UTC')}`;
+    ${footer('Draft yours on Telegram')}`;
   return render(svg);
 }
 
 export async function boardCard(date: string, scope: 'daily' | 'season'): Promise<Buffer> {
   const rows = scope === 'daily' ? R.dailyBoard(date, 5) : R.seasonBoard(date, 5);
   const season = R.seasonInfo(date);
+  const medal = [C.gold, C.ash, C.pewter];
   const items = rows.map((r, i) => {
-    const y = 330 + i * 150;
-    const medal = ['#FBBF24', '#CBD5E1', '#F59E0B'][i] ?? '#6366F1';
-    return `<rect x="72" y="${y}" width="${W - 144}" height="124" rx="30" fill="#fff" opacity="${i === 0 ? '.14' : '.07'}"/>
-      <circle cx="146" cy="${y + 62}" r="36" fill="${medal}"/><text x="146" y="${y + 76}" text-anchor="middle" font-size="40" font-weight="800" fill="#111827">${r.rank}</text>
-      <text x="212" y="${y + 80}" font-size="44" font-weight="700" fill="#fff">${esc(r.name)}</text>
-      <text x="${W - 110}" y="${y + 80}" text-anchor="end" font-size="46" font-weight="800" fill="#fff">${r.total}</text>`;
+    const y = 470 + i * 124;
+    return `<rect x="72" y="${y}" width="${W - 144}" height="108" rx="44" fill="${i === 0 ? C.raised : C.inkwell}"/>
+      <rect x="112" y="${y + 24}" width="60" height="60" rx="20" fill="${medal[i] ?? C.raised}"/>
+      ${T(142, y + 66, 32, medal[i] ? C.inkwell : C.ash, String(r.rank), { a: 'middle' })}
+      ${T(204, y + 68, 38, '#ffffff', esc(r.name.slice(0, 20)))}
+      ${T(W - 112, y + 70, 44, '#ffffff', String(r.total), { a: 'end', f: 'd', ls: -1.5 })}`;
   });
-  const svg = `${bg('#F59E0B')}${header(scope === 'daily' ? fmtDate(date) : `Season ${season.n}`)}
-    <text x="72" y="230" font-size="64" font-weight="800" fill="#fff">${scope === 'daily' ? 'Daily leaderboard' : `Season ${season.n} leaderboard`}</text>
-    <text x="72" y="285" font-size="30" fill="#A5B4FC">${scope === 'daily' ? 'Who read the crowd best yesterday?' : `${season.start} to ${season.end}`}</text>
-    ${items.join('') || '<text x="72" y="420" font-size="40" fill="#A5B4FC">No scores yet. Be the first!</text>'}
-    ${footer('Join the game in Telegram')}`;
+  const svg = `${shell(408, scope === 'daily' ? fmtDate(date) : `Season ${season.n}`)}
+    ${T(72, 260, 84, C.obsidian, scope === 'daily' ? 'Daily leaderboard' : `Season ${season.n} leaderboard`, { f: 'd', ls: -4 })}
+    ${T(72, 330, 30, C.iron, scope === 'daily' ? 'Who read the crowd best yesterday?' : `${season.start} to ${season.end}`, { f: 'r' })}
+    ${items.join('') || T(72, 540, 38, C.ash, 'No scores yet. Be the first!', { f: 'r' })}
+    ${footer('Join the game')}`;
   return render(svg);
 }
