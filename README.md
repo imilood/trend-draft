@@ -8,7 +8,7 @@ Built for the Superteam Earn x CoinGecko "Long Tail" hackathon. Data by [CoinGec
 |---|---|---|
 | ![draft](docs/screenshots/04-draft-picked.png) | ![live](docs/screenshots/07-live-result.png) | ![card](docs/screenshots/card-result.png) |
 
-More screenshots: [`docs/screenshots/`](docs/screenshots) (onboarding, search, boards, invite, Persian RTL, Armenian). Product spec: [`docs/SPEC.md`](docs/SPEC.md). Plan: [`docs/PLAN.md`](docs/PLAN.md). Growth: [`docs/GROWTH.md`](docs/GROWTH.md). Launch + hosting: [`docs/LAUNCH.md`](docs/LAUNCH.md).
+More screenshots: [`docs/screenshots/`](docs/screenshots) (onboarding, search, boards, invite, Persian RTL, Armenian, Telegram light theme, all three share cards). Product spec: [`docs/SPEC.md`](docs/SPEC.md). Plan: [`docs/PLAN.md`](docs/PLAN.md). Growth: [`docs/GROWTH.md`](docs/GROWTH.md). Launch + hosting: [`docs/LAUNCH.md`](docs/LAUNCH.md). Design system (Aave style, dark + light, Persian RTL): [`design/DESIGN.md`](design/DESIGN.md).
 
 ## How CoinGecko is used
 | Endpoint | Used for |
@@ -65,4 +65,4 @@ docs/     spec, plan, growth, launch
 Telegram `initData` is verified with HMAC (7-day window). `DEV_AUTH` must stay off in production. Secrets only come from environment variables; `.env` and the committer keypair are git-ignored.
 
 ## Credits and license
-MIT. Data by CoinGecko. Fonts: Be Vietnam Pro (SIL OFL, see `assets/fonts`).
+MIT. Data by CoinGecko. Fonts: Inter and Vazirmatn (SIL OFL, see `assets/fonts` and `design/DESIGN.md`).

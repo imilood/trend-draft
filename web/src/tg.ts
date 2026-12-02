@@ -12,9 +12,20 @@ export const devUser = qs.get('dev'); // e.g. ?dev=42:Alice  (only works when th
 export const devRef = qs.get('ref') ?? undefined;
 export const lang = qs.get('lang') ?? tg?.initDataUnsafe?.user?.language_code ?? navigator.language ?? 'en';
 
+// Theme: follow Telegram's colour scheme (dark/light), fall back to the OS setting. ?theme=light|dark forces it (screenshots).
+const BG = { dark: '#0f0f10', light: '#ffffff' } as const;
+export function applyTheme() {
+  const forced = qs.get('theme');
+  const scheme = forced === 'light' || forced === 'dark' ? forced : inTelegram && tg?.colorScheme === 'light' ? 'light' : inTelegram && tg?.colorScheme === 'dark' ? 'dark' : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  document.documentElement.dataset.theme = scheme;
+  tg?.setHeaderColor?.(BG[scheme]); tg?.setBackgroundColor?.(BG[scheme]);
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', BG[scheme]);
+}
 export function init() {
   tg?.ready(); tg?.expand();
-  tg?.setHeaderColor?.('#0B1020'); tg?.setBackgroundColor?.('#0B1020');
+  applyTheme();
+  (tg as unknown as { onEvent?(e: string, f: () => void): void } | undefined)?.onEvent?.('themeChanged', applyTheme);
+  matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', applyTheme);
 }
 export const haptic = (kind: 'light' | 'success' | 'error' | 'select' = 'light') => {
   const h = tg?.HapticFeedback; if (!h) return;

@@ -12,7 +12,7 @@ const en = {
   lock: 'Lock in picks', update: 'Update picks', saving: 'Saving…', saved: 'Picks saved! You can change them until the round closes.',
   cardShare: 'Share my sealed draft', pickMore: (n: number) => `Pick ${n} more`,
   rank: 'rank', notTrendingNow: 'not trending now',
-  committed: 'Picks fingerprint on Solana', verify: 'Verify my picks', verifying: 'Verifying…', pending: 'Posting to Solana…', simulated: 'Local simulation (no chain)',
+  committed: 'Picks fingerprint on Solana', verify: 'Verify my picks', verifying: 'Verifying…', pending: 'Posting to Solana…', simulated: 'Simulated',
   verifyOk: 'Verified in your browser: your picks are inside the committed fingerprint.', verifyBad: 'Verification failed', viewTx: 'View transaction',
   yesterday: 'Latest result', points: 'points', trendedOf: (h: number, n: number) => `${h} of ${n} trended`, streak: (n: number) => `${n}-day streak`, share: 'Share result',
   rare: 'rare pick', perfect: 'Perfect draft', streakBonus: 'Streak bonus', miss: 'Miss',
