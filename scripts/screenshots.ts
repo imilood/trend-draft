@@ -17,8 +17,9 @@ console.log('seeding simulated 3-day history…');
 const sim = spawnSync('npx', ['tsx', 'scripts/simulate.ts'], { cwd: root, env: { ...process.env, SIM_DB: DB }, encoding: 'utf8' });
 if (sim.status !== 0) { console.error(sim.stdout, sim.stderr); process.exit(1); }
 
+if (await fetch(`http://localhost:${PORT}/healthz`).then(() => true, () => false)) throw new Error(`Port ${PORT} is already in use (set SHOTS_PORT)`);
 const server = spawn('npx', ['tsx', 'server/index.ts'], {
-  cwd: root, stdio: 'ignore',
+  cwd: root, stdio: 'ignore', detached: true, // own process group, so the whole tree can be killed (npx/tsx spawn children)
   env: { ...process.env, PORT: String(PORT), DB_PATH: DB, COINGECKO_OFFLINE: '1', DEV_AUTH: '1', SOLANA_DISABLED: '1', FAKE_NOW: '2026-12-07T13:00:00Z', BOT_TOKEN: '', PUBLIC_URL: '', BOT_USERNAME: 'TrendDraftBot', MINIAPP_SHORT_NAME: 'play' },
 });
 const base = `http://localhost:${PORT}`;
@@ -27,6 +28,7 @@ for (let i = 0; i < 60; i++) { try { if ((await fetch(base + '/healthz')).ok) br
 const browser = await puppeteer.launch({ executablePath: chrome, headless: true, args: ['--no-sandbox', '--disable-gpu', '--font-render-hinting=none'] });
 const page = await browser.newPage();
 await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]); // Telegram dark; light shots use ?theme=light
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const shot = async (name: string, full = false) => { await wait(900); await page.screenshot({ path: path.join(out, name + '.png'), fullPage: full }); console.log('saved', name); };
 const clickText = async (sel: string, text: string) => {
@@ -70,8 +72,19 @@ try {
   await shot('11-draft-fa-rtl');
   await page.goto(`${base}/?dev=1003:Player3&skipob=1&lang=hy&tab=live`, { waitUntil: 'networkidle2' });
   await shot('12-live-hy');
-  // 5) share cards
+  // 5) Telegram light theme
+  await page.goto(`${base}/?dev=1003:Player3&skipob=1&theme=light`, { waitUntil: 'networkidle2' });
+  await shot('13-draft-light');
+  await page.setViewport({ width: 390, height: 1700, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await page.goto(`${base}/?dev=1003:Player3&skipob=1&theme=light&tab=live`, { waitUntil: 'networkidle2' });
+  await shot('14-live-light');
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await page.goto(`${base}/?dev=1003:Player3&skipob=1&theme=light&tab=board`, { waitUntil: 'networkidle2' });
+  await shot('15-board-light');
+  await page.goto(`${base}/?dev=1003:Player3&skipob=1&lang=fa&theme=light&tab=board`, { waitUntil: 'networkidle2' });
+  await shot('16-board-fa-light');
+  // 6) share cards
   for (const [name, url] of [['card-result', '/card/result/2026-12-06/1003.png'], ['card-draft', '/card/draft/2026-12-06/1003.png'], ['card-board', '/card/board/season/2026-12-06.png']]) {
     const r = await fetch(base + url); fs.writeFileSync(path.join(out, name + '.png'), Buffer.from(await r.arrayBuffer())); console.log('saved', name);
   }
-} finally { await browser.close(); server.kill(); }
+} finally { await browser.close(); try { process.kill(-server.pid!, 'SIGTERM'); } catch { server.kill(); } }
