@@ -4,6 +4,7 @@ import path from 'node:path';
 import { Resvg } from '@resvg/resvg-js';
 import { config } from './config.ts';
 import * as R from './rounds.ts';
+import { now, cutoffMs } from './clock.ts';
 import type { RoundScore } from './game.ts';
 
 const FONT_DIR = path.resolve(import.meta.dirname, '../assets/fonts');
@@ -95,20 +96,23 @@ export async function draftCard(userId: number, date: string): Promise<Buffer | 
   const u = R.getUser(userId);
   const d = R.getDraft(userId, date);
   if (!u || !d) return null;
+  // Before the cutoff the picks stay secret (otherwise friends could copy them and the contrarian bonus would be pointless).
+  const reveal = now() >= cutoffMs(date);
   const rows = await Promise.all(d.coinIds.map(async (id, i) => {
     const coin = R.getCoin(id)!;
     const y = 360 + i * 210;
+    const badge = reveal ? await coinBadge(coin, 170, y + 90, 58) : `<circle cx="170" cy="${y + 90}" r="58" fill="#7C5CFF" opacity=".55"/><text x="170" y="${y + 112}" text-anchor="middle" font-size="64" font-weight="800" fill="#fff">?</text>`;
     return `<rect x="72" y="${y}" width="${W - 144}" height="180" rx="36" fill="#fff" opacity=".10"/>
-      ${await coinBadge(coin, 170, y + 90, 58)}
-      <text x="258" y="${y + 86}" font-size="48" font-weight="800" fill="#fff">${esc(coin.name.slice(0, 17))}</text>
-      <text x="258" y="${y + 136}" font-size="30" fill="#A5B4FC">${esc(coin.symbol)}${coin.mcap_rank ? '  ·  rank #' + coin.mcap_rank : ''}</text>`;
+      ${badge}
+      <text x="258" y="${y + 86}" font-size="48" font-weight="800" fill="#fff">${reveal ? esc(coin.name.slice(0, 17)) : 'Sealed pick #' + (i + 1)}</text>
+      <text x="258" y="${y + 136}" font-size="30" fill="#A5B4FC">${reveal ? esc(coin.symbol) + (coin.mcap_rank ? '  ·  rank #' + coin.mcap_rank : '') : 'Revealed at 00:00 UTC'}</text>`;
   }));
   const svg = `${bg()}${header(fmtDate(date))}
-    <text x="72" y="230" font-size="38" font-weight="700" fill="#C4B5FD">${esc(u.first_name.slice(0, 22))} thinks these will trend</text>
-    <text x="72" y="310" font-size="64" font-weight="800" fill="#fff">My draft for ${esc(fmtDate(date))}</text>
+    <text x="72" y="230" font-size="38" font-weight="700" fill="#C4B5FD">${esc(u.first_name.slice(0, 22))} ${reveal ? 'thinks these will trend' : 'sealed a draft'}</text>
+    <text x="72" y="310" font-size="64" font-weight="800" fill="#fff">${reveal ? 'My draft for ' + esc(fmtDate(date)) : 'Which 3 coins will trend?'}</text>
     ${rows.join('')}
     <text x="72" y="1040" font-size="34" font-weight="700" fill="#FDE68A">Can you out-predict me? Draft yours.</text>
-    ${footer('Locked at 00:00 UTC · results next day')}`;
+    ${footer(reveal ? 'Locked at 00:00 UTC · results next day' : 'Sealed on Solana at 00:00 UTC')}`;
   return render(svg);
 }
 
