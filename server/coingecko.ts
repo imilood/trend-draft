@@ -53,22 +53,22 @@ export function fixtureCoins(): CgCoin[] {
   if (!fixtureCache) fixtureCache = fs.existsSync(fixtureFile) ? JSON.parse(fs.readFileSync(fixtureFile, 'utf8')) : [];
   return fixtureCache!;
 }
-/** Deterministic pseudo-trending list for a given hour (offline/simulation only). */
-export function fixtureTrending(seed: number): TrendingCoin[] {
-  const all = fixtureCoins();
-  const pool = all.slice(0, 120);
-  const out: TrendingCoin[] = [];
-  let x = seed || 1;
-  const rnd = () => { x = (x * 1103515245 + 12345) & 0x7fffffff; return x / 0x7fffffff; };
+/** Deterministic pseudo-trending list (offline/simulation only): a slowly changing core plus hourly churn, like the real list. */
+export function fixtureTrending(hour: number): TrendingCoin[] {
+  const pool = fixtureCoins().slice(0, 150);
+  const mk = (seed: number) => { let x = seed || 1; return () => { x = (x * 48271) % 2147483647; return x / 2147483647; }; };
+  const pick = (rnd: () => number, n: number, used: Set<number>) => {
+    const out: number[] = [];
+    while (out.length < n && used.size < pool.length) {
+      const i = Math.floor(Math.pow(rnd(), 0.9) * pool.length);
+      if (!used.has(i)) { used.add(i); out.push(i); }
+    }
+    return out;
+  };
   const used = new Set<number>();
-  while (out.length < 15 && used.size < pool.length) {
-    // favour mid-cap coins, like real trending
-    const i = Math.floor(Math.pow(rnd(), 0.8) * pool.length);
-    if (used.has(i)) continue;
-    used.add(i);
-    out.push({ ...pool[i], rank: out.length + 1 });
-  }
-  return out;
+  const core = pick(mk(Math.floor(hour / 12) + 11), 11, used); // changes twice a day
+  const churn = pick(mk(hour + 101), 4, used);              // changes every hour
+  return [...core, ...churn].map((i, k) => ({ ...pool[i], rank: k + 1 }));
 }
 
 const upsertCoin = db.prepare(`INSERT INTO coins(id,symbol,name,thumb,mcap_rank,price,change24h,updated_at) VALUES(?,?,?,?,?,?,?,?)
