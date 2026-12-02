@@ -129,7 +129,7 @@ export async function boardCard(date: string, scope: 'daily' | 'season'): Promis
   });
   const svg = `${bg('#F59E0B')}${header(scope === 'daily' ? fmtDate(date) : `Season ${season.n}`)}
     <text x="72" y="230" font-size="64" font-weight="800" fill="#fff">${scope === 'daily' ? 'Daily leaderboard' : `Season ${season.n} leaderboard`}</text>
-    <text x="72" y="285" font-size="30" fill="#A5B4FC">${scope === 'daily' ? 'Who read the crowd best yesterday?' : `${season.start} → ${season.end}`}</text>
+    <text x="72" y="285" font-size="30" fill="#A5B4FC">${scope === 'daily' ? 'Who read the crowd best yesterday?' : `${season.start} to ${season.end}`}</text>
     ${items.join('') || '<text x="72" y="420" font-size="40" fill="#A5B4FC">No scores yet. Be the first!</text>'}
     ${footer('Join the game in Telegram')}`;
   return render(svg);

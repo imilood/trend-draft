@@ -1,0 +1,27 @@
+# Template for Fly.io. Replace the app name, then:
+#   fly launch --no-deploy --copy-config --ha=false
+#   fly volumes create data --size 1 --region fra
+#   fly secrets set BOT_TOKEN=... BOT_USERNAME=... PUBLIC_URL=https://<app>.fly.dev COINGECKO_API_KEY=... COINGECKO_PLAN=pro
+#   fly deploy --ha=false
+app = "trend-draft"
+primary_region = "fra"
+
+[build]
+
+[env]
+  SOLANA_CLUSTER = "devnet"
+
+[mounts]
+  source = "data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"   # the scheduler and long-polling bot must never sleep
+  auto_start_machines = false
+  min_machines_running = 1
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

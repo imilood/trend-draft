@@ -50,7 +50,6 @@ export const config = {
 
   // Dev / test helpers (never enable in production)
   devAuth: env.DEV_AUTH === '1',
-  adminToken: env.ADMIN_TOKEN ?? '',
 };
 
 export const isProd = env.NODE_ENV === 'production';
