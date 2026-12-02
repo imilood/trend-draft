@@ -1,0 +1,43 @@
+import { devUser, devRef, tg } from './tg';
+
+export interface Coin { id: string; symbol: string; name: string; thumb: string | null; mcapRank: number | null; price: number | null; change24h: number | null; trendingRank?: number | null }
+export interface CommitInfo { root: string; memo: string; signature: string | null; cluster: string; explorerUrl: string | null; pending: boolean; error: string | null }
+export interface RoundPub { date: string; status: string; cutoffMs: number; nEntries: number | null; lockedAt: number | null; commit: CommitInfo | null; results: { hash: string; signature: string | null; players: number } | null }
+export interface PickScore { coinId: string; hit: boolean; bestRank: number | null; appearances: number; base: number; rankBonus: number; pickShare: number; contrarian: number; points: number; coin: Coin }
+export interface Score { picks: PickScore[]; hits: number; perfect: number; streak: number; streakBonus: number; total: number; contrarianActive: boolean }
+export interface BoardRow { userId: number; name: string; total: number; hits: number; rank: number; streak?: number }
+export interface Me {
+  user: { id: number; name: string; onboarded: boolean; muted: boolean; refCode: string };
+  now: number;
+  open: RoundPub & { msLeft: number; draft: { coins: Coin[]; updatedAt: number } | null };
+  live: RoundPub & { picks: { coin: Coin; hit: boolean; bestRank: number | null; appearances: number }[] | null; crowd: (Coin & { picks: number; share: number })[] };
+  last: { date: string; score: Score; picks: PickScore[]; cardUrl: string; round: RoundPub } | null;
+  lastDate: string; streak: number;
+  season: { season: { n: number; start: string; end: string }; total: number; bonus: number; hits: number; rounds: number; rank: number | null };
+  referral: { link: string; invited: number; pointsPerInvite: number; cap: number };
+  stats: { players: number; rounds: number; snapshots: number; drafts: number };
+  rules: { draftSize: number; minPlayersForContrarian: number };
+}
+
+function headers(): Record<string, string> {
+  const h: Record<string, string> = { 'content-type': 'application/json' };
+  if (tg?.initData) h['x-tg-init-data'] = tg.initData;
+  else if (devUser) { h['x-dev-user'] = devUser; if (devRef) h['x-dev-ref'] = devRef; }
+  return h;
+}
+export class ApiError extends Error { constructor(public status: number, public code: string, msg?: string) { super(msg ?? code); } }
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(path, { ...init, headers: { ...headers(), ...(init?.headers ?? {}) } });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new ApiError(r.status, body.error ?? 'error', body.message);
+  return body as T;
+}
+export const getMe = () => api<Me>('/api/me');
+export const getCoins = (tab: string) => api<{ coins: Coin[]; snapshotAt: number | null }>(`/api/coins?tab=${tab}`);
+export const searchCoins = (q: string) => api<{ coins: Coin[] }>(`/api/coins/search?q=${encodeURIComponent(q)}`);
+export const saveDraft = (coinIds: string[]) => api<{ ok: boolean; date: string; coins: Coin[]; cardUrl: string }>('/api/draft', { method: 'PUT', body: JSON.stringify({ coinIds }) });
+export const markOnboarded = () => api('/api/onboarded', { method: 'POST', body: '{}' });
+export const getBoard = (scope: 'daily' | 'season', date?: string) => api<{ scope: string; date: string; season: { n: number; start: string; end: string }; rows: BoardRow[] }>(`/api/leaderboard?scope=${scope}${date ? `&date=${date}` : ''}`);
+export const getMyProof = (date: string) => api<{ date: string; userId: number; coinIds: string[]; nonce: string; leaf: string; proof: string[]; root: string; valid: boolean }>(`/api/verify/${date}/me`);
+export const getChain = (date: string) => api<{ committed: boolean; root?: string; onchain?: string; onchainMemo?: string | null; expectedMemo?: string; explorerUrl?: string | null; signature?: string | null; cluster?: string }>(`/api/verify/${date}`);
+export const withDev = (url: string) => url; // cards are public URLs
