@@ -109,3 +109,15 @@ input.search:focus { border-color:var(--acc); }
 .hr { height:1px; background:var(--line); margin:14px 0; }
 .stat { text-align:center; flex:1; } .stat b { display:block; font-size:26px; font-weight:var(--w-head); letter-spacing:var(--track-sm); } .stat span { font-size:13px; color:var(--mut); }
 .sec { font-weight:var(--w-head); font-size:17px; letter-spacing:var(--track-sm); }
+
+/* contest picker */
+.contests { display:flex; gap:8px; overflow-x:auto; margin:10px 0 4px; scrollbar-width:none; }
+.contests::-webkit-scrollbar { display:none; }
+.contest { flex:1 0 auto; min-width:88px; background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:20px; padding:10px 12px; display:flex; flex-direction:column; align-items:flex-start; gap:2px; font:inherit; cursor:pointer; text-align:left; }
+.contest .cn { font-size:13px; color:var(--mut); font-weight:var(--w-strong); }
+.contest .cl { font-size:16px; font-weight:var(--w-strong); letter-spacing:var(--track-sm); font-variant-numeric:tabular-nums; }
+.contest .cs { font-size:12px; color:var(--mut2); display:inline-flex; align-items:center; gap:4px; }
+.contest .cs svg.i { width:12px; height:12px; }
+.contest.in .cs { color:var(--hit); }
+.contest.on { border-color:var(--acc); background:var(--acc-soft); }
+.contest.on .cn { color:var(--acc-ink); }

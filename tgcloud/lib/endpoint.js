@@ -7,6 +7,7 @@ import * as S from './store.js';
 import { explorerTx } from './links.js';
 
 export { EndpointError };
+export { KEY_RE } from './contests.js';
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Endpoint for a Mini App player. `opts.tick: false` skips the lazy tick (e.g. for admin calls). */

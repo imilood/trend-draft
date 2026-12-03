@@ -68,3 +68,25 @@ describe('bot handlers on the Serverless code', () => {
   });
   it('blocking the bot mutes the player', () => { expect(out.mutedAfterBlock).toBe(1); });
 });
+
+describe('concurrent contests (1h, 4h, daily, weekly)', () => {
+  const r = spawnSync('node', ['--import', './scripts/tgcloud-local/register.mjs', 'scripts/tgcloud-local/contests-smoke.mjs'], { cwd: root, encoding: 'utf8', timeout: 120_000 });
+  const out = r.status === 0 ? JSON.parse(r.stdout.split('\n').find((l) => l.startsWith('CONTESTJSON:'))!.slice(12)) : null;
+  it('runs without errors', () => { expect(r.stderr).toBe(''); expect(r.status).toBe(0); });
+  it('each contest has its own open round and its own countdown', () => {
+    expect(out.keys['1h'].open).toBe('1h:2026-12-06T21:00');
+    expect(out.keys['4h'].open).toBe('4h:2026-12-07T00:00');
+    expect(out.keys['1d'].open).toBe('2026-12-07');
+    expect(out.keys['7d'].open).toBe('7d:2026-12-07T00:00');
+    expect(out.keys['1h'].msLeft).toBe(40 * 60_000);
+    expect(out.keys['1h'].msLeft).toBeLessThan(out.keys['4h'].msLeft);
+  });
+  it('rejects an unknown contest', () => { expect(out.badContest).toBe('bad_contest'); });
+  it('locks and scores rounds of every contest type, with their own boards', () => {
+    for (const c of ['1h', '4h', '1d', '7d']) expect(out.scoredRounds[c]).toBeGreaterThan(0);
+    expect(out.scoredRounds['1h']).toBeGreaterThan(out.scoredRounds['4h']);
+    for (const c of ['1h', '4h', '7d']) expect(out.boards[c]).toMatchObject({ scope: 'contest', top: true });
+    for (const c of Object.values(out.after) as { last: boolean }[]) expect(c.last).toBe(true);
+  });
+  it('merkle proofs verify for short-contest rounds too', () => { expect(out.proof).toBe(true); });
+});

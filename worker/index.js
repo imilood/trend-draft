@@ -42,8 +42,15 @@ async function handleApi(req, env, name) {
 }
 
 async function handleUpdate(upd) {
-  if (upd.message) await message(upd.message, {});
-  else if (upd.my_chat_member) await myChatMember(upd.my_chat_member, {});
+  try {
+    if (upd.message) await message(upd.message, {});
+    else if (upd.my_chat_member) await myChatMember(upd.my_chat_member, {});
+  } catch (e) {
+    const msg = `${new Date().toISOString()} ${String(e?.description ?? e?.message ?? e).slice(0, 300)}`;
+    console.error('update failed', msg);
+    await kvSet('last_bot_error', msg).catch(() => {});
+    throw e;
+  }
 }
 
 export default {

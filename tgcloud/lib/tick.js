@@ -4,7 +4,8 @@
 // so the hourly CoinGecko snapshot, the 00:00 UTC lock, the daily scoring and the notifications happen even on a quiet night.
 import { REMINDER_HOUR_UTC } from './config.js';
 import { run, kvGet, kvSet, all } from './db.js';
-import { now, utcDate, openRoundDate, liveRoundDate } from './clock.js';
+import { now, utcDate, openRoundDate, cutoffMs } from './clock.js';
+import { CONTESTS, openKey, liveKey } from './contests.js';
 import * as S from './store.js';
 import { queueResults, queueReminders, drainOutbox } from './notify.js';
 
@@ -37,10 +38,9 @@ export async function tick({ force = false, maxSend = 15 } = {}) {
       await step(did, 'universe', async () => { await S.refreshUniverse(); await kvSet('universe_day', utcDate(t)); });
     }
     // 3. make sure the open and live rounds exist; lock everything past its cutoff
-    await S.ensureRound(openRoundDate(t));
-    await S.ensureRound(liveRoundDate(t));
+    for (const c of CONTESTS) { await S.ensureRound(openKey(c.id, t)); await S.ensureRound(liveKey(c.id, t)); }
     for (const r of await all`SELECT date FROM rounds WHERE status='open' ORDER BY date`) {
-      if (r.date <= liveRoundDate(t)) await step(did, 'lock ' + r.date, () => S.lockRound(r.date));
+      if (t >= cutoffMs(r.date)) await step(did, 'lock ' + r.date, () => S.lockRound(r.date));
     }
     // 4. score finished days and queue the result messages
     for (const r of await all`SELECT date FROM rounds WHERE status='locked' ORDER BY date`) {

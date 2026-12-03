@@ -4,6 +4,7 @@ import { all, get, run } from './db.js';
 import { now, cutoffMs } from './clock.js';
 import { appUrl, shareLink, shareUrl, playKeyboard } from './links.js';
 import { getCoin, rankOnDay } from './store.js';
+import { parseKey } from './contests.js';
 
 export const fmtLeft = (ms) => { const m = Math.max(0, Math.floor(ms / 60000)); return `${Math.floor(m / 60)}h ${m % 60}m`; };
 
@@ -19,7 +20,9 @@ export async function resultMessage(userId, date, score, refCode) {
     lines.push(p.hit ? `✓ ${name} — trended, best #${p.bestRank}, +${p.points}` : `✗ ${name} — did not trend`);
   }
   const rk = await rankOnDay(userId, date);
-  const text = `Results for ${date}\n${score.hits}/${score.picks.length} coins trended · ${score.total} points${rk ? ` · #${rk.rank} of ${rk.of}` : ''}${score.streak > 1 ? `\n${score.streak}-day streak` : ''}\n\n${lines.join('\n')}\n\nTomorrow's round is open.`;
+  const ct = parseKey(date).contest;
+  const label = ct.id === '1d' ? date : `${ct.label} contest, ${date.slice(date.indexOf(':') + 1).replace('T', ' ')} UTC`;
+  const text = `Results for ${label}\n${score.hits}/${score.picks.length} coins trended · ${score.total} points${rk ? ` · #${rk.rank} of ${rk.of}` : ''}${score.streak > 1 ? `\n${score.streak}-round streak` : ''}\n\n${lines.join('\n')}\n\nThe next round is open.`;
   const url = await appUrl();
   const row1 = url ? [{ text: 'Draft for tomorrow', web_app: { url } }] : [];
   const share = shareUrl(await shareLink(refCode), `I scored ${score.total} points on Trend Draft (${score.hits}/${score.picks.length} coins trended). Beat me!`);

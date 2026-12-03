@@ -34,7 +34,7 @@ export const snapshots = table('snapshots', {
   day: text('day').notNull(), // UTC date of ts
   source: text('source').notNull(), // public | demo | pro | fixture
   nCoins: integer('n_coins').notNull(),
-}, (t) => ({ dayIdx: index('snapshots_day').on(t.day) }));
+}, (t) => ({ dayIdx: index('snapshots_day').on(t.day), tsIdx: index('snapshots_ts').on(t.ts) }));
 
 export const snapshotCoins = table('snapshot_coins', {
   id: integer('id').primaryKey({ autoIncrement: true }),

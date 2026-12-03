@@ -7,7 +7,30 @@ import { verifyInBrowser } from './verify';
 
 type Tab = 'draft' | 'live' | 'board' | 'invite';
 const fmtPrice = (p: number | null) => p == null ? '' : p >= 1 ? `$${p.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : `$${p.toPrecision(3)}`;
-const fmtLeft = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m ${String(s % 60).padStart(2, '0')}s`; };
+const fmtLeft = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); if (s >= 86400) return `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`; return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m ${String(s % 60).padStart(2, '0')}s`; };
+const fmtKey = (k: string) => (k.includes(':') ? `${k.slice(k.indexOf(':') + 1).replace('T', ' ')} UTC` : `${k} UTC`);
+const CONTEST_NAMES: Record<A.ContestId, string> = { '1h': '1 hour', '4h': '4 hours', '1d': 'Daily', '7d': 'Weekly' };
+
+/** Contest picker: one card per timeframe, each with its own live countdown to the next lock. */
+function ContestBar({ me, offset, contest, onPick }: { me: Me; offset: number; contest: A.ContestId; onPick: (c: A.ContestId) => void }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(i); }, []);
+  const nowMs = Date.now() + offset;
+  return (
+    <div className="contests">
+      {(me.contests ?? []).map((c) => {
+        const left = c.open.cutoffMs - nowMs;
+        return (
+          <button key={c.id} className={`contest ${contest === c.id ? 'on' : ''} ${c.open.draft ? 'in' : ''}`} onClick={() => { haptic('select'); onPick(c.id); }}>
+            <span className="cn">{CONTEST_NAMES[c.id]}</span>
+            <span className="cl">{left > 0 ? fmtLeft(left) : '…'}</span>
+            <span className="cs">{c.open.draft ? <><Icon n="check" />in</> : `${c.open.nEntries ?? 0} ${t.players}`}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 function Av({ coin, size }: { coin: Pick<Coin, 'thumb' | 'symbol'>; size?: number }) {
   const [bad, setBad] = useState(false);
@@ -31,12 +54,24 @@ export function App() {
   const [toast, setToast] = useState<{ msg: string; bad?: boolean } | null>(null);
   const [offset, setOffset] = useState(0);
   const [onboarding, setOnboarding] = useState(false);
+  const [contest, setContest] = useState<A.ContestId>('1d');
 
   const load = useCallback(async () => {
     try { const m = await A.getMe(); setMe(m); setOffset(m.now - Date.now()); setErr(null); if (!m.user.onboarded && !new URLSearchParams(location.search).has('skipob')) setOnboarding(true); }
     catch (e) { setErr((e as A.ApiError).code ?? 'error'); }
   }, []);
   useEffect(() => { void load(); const i = setInterval(() => void load(), 60_000); return () => clearInterval(i); }, [load]);
+  // a contest round just locked: refresh so its countdown jumps to the next round
+  const meRef = useRef<Me | null>(null); meRef.current = me;
+  const lastReload = useRef(0);
+  useEffect(() => {
+    const i = setInterval(() => {
+      const m = meRef.current; if (!m?.contests) return;
+      const n = Date.now() + offset;
+      if (m.contests.some((c) => c.open.cutoffMs <= n) && Date.now() - lastReload.current > 5000) { lastReload.current = Date.now(); void load(); }
+    }, 2000);
+    return () => clearInterval(i);
+  }, [load, offset]);
   const say = (msg: string, bad = false) => { setToast({ msg, bad }); setTimeout(() => setToast(null), 3200); };
 
   if (err === 'unauthorized' || (!inTelegram && !devUser && err)) return <div className="ob"><div className="ic"><Icon n="trend" /></div><h1>Trend Draft</h1><p>{t.openInTelegram}</p></div>;
@@ -44,14 +79,17 @@ export function App() {
   if (!me) return <div className="ob"><p>{t.loading}</p></div>;
   if (onboarding) return <Onboarding onDone={() => { setOnboarding(false); void A.markOnboarded(); }} />;
 
+  const cv = me.contests?.find((c) => c.id === contest);
+  const view: Me = cv ? { ...me, open: cv.open, live: cv.live, last: cv.last, lastDate: cv.lastDate, streak: cv.streak } : me;
   return (
     <>
       <div className="brand"><span>Trend<b>&nbsp;Draft</b></span>
         <span className="row">{me.streak > 0 && <span className="pill streak"><Icon n="flame" />{t.streak(me.streak)}</span>}<span className="pill">{me.stats.players} {t.players}</span></span></div>
+      <ContestBar me={me} offset={offset} contest={contest} onPick={setContest} />
       {toast && <div className={`toast ${toast.bad ? 'bad' : ''}`}><Icon n={toast.bad ? 'x' : 'check'} />{toast.msg}</div>}
-      {tab === 'draft' && <Draft me={me} offset={offset} reload={load} say={say} />}
-      {tab === 'live' && <Live me={me} say={say} />}
-      {tab === 'board' && <Board me={me} />}
+      {tab === 'draft' && <Draft key={contest} me={view} contest={contest} offset={offset} reload={load} say={say} />}
+      {tab === 'live' && <Live me={view} contest={contest} say={say} />}
+      {tab === 'board' && <Board key={contest} me={me} contest={contest} />}
       {tab === 'invite' && <Invite me={me} say={say} />}
       <div className="foot">{t.dataBy} · <a onClick={() => openExternal('https://www.coingecko.com')}>coingecko.com</a><br />{t.how}: {t.howD}</div>
       <nav className="nav"><div>
@@ -77,7 +115,7 @@ function Onboarding({ onDone }: { onDone: () => void }) {
   );
 }
 
-function Draft({ me, offset, reload, say }: { me: Me; offset: number; reload: () => Promise<void>; say: (m: string, bad?: boolean) => void }) {
+function Draft({ me, contest, offset, reload, say }: { me: Me; contest: A.ContestId; offset: number; reload: () => Promise<void>; say: (m: string, bad?: boolean) => void }) {
   const saved = me.open.draft?.coins ?? [];
   const [picks, setPicks] = useState<Coin[]>(saved);
   const [tab, setTab] = useState<'trending' | 'movers' | 'top' | 'search'>('trending');
@@ -107,7 +145,7 @@ function Draft({ me, offset, reload, say }: { me: Me; offset: number; reload: ()
   };
   const submit = async () => {
     setBusy(true);
-    try { const r = await A.saveDraft(picks.map((c) => c.id)); haptic('success'); setCardUrl(r.cardUrl); say(t.saved); await reload(); }
+    try { const r = await A.saveDraft(picks.map((c) => c.id), contest); haptic('success'); setCardUrl(r.cardUrl); say(t.saved); await reload(); }
     catch (e) { haptic('error'); say((e as A.ApiError).message || t.err, true); }
     setBusy(false);
   };
@@ -115,8 +153,8 @@ function Draft({ me, offset, reload, say }: { me: Me; offset: number; reload: ()
 
   return (
     <>
-      <div className="row between"><div><div className="h1">{t.draftTitle}</div><div className="sub">{t.pick3}</div></div></div>
-      <div className="row between" style={{ margin: '8px 0 0' }}><span className="pill">{me.open.date} UTC</span><span className={`pill ${closed ? '' : 'acc'}`}>{closed ? t.closed : `${t.closesIn} ${fmtLeft(left)}`}</span></div>
+      <div className="row between"><div><div className="h1">{contest === '1d' ? t.draftTitle : `${CONTEST_NAMES[contest]} contest`}</div><div className="sub">{contest === '1d' ? t.pick3 : `Pick 3 coins you think will be on CoinGecko's trending list during ${CONTEST_NAMES[contest] === '1 hour' ? 'the next hour' : CONTEST_NAMES[contest] === '4 hours' ? 'the next 4 hours' : 'next week'}.`}</div></div></div>
+      <div className="row between" style={{ margin: '8px 0 0' }}><span className="pill">{fmtKey(me.open.date)}</span><span className={`pill ${closed ? '' : 'acc'}`}>{closed ? t.closed : `${t.closesIn} ${fmtLeft(left)}`}</span></div>
       <div className="tray">
         {Array.from({ length: need }).map((_, i) => {
           const c = picks[i];
@@ -192,14 +230,14 @@ function PickLine({ p }: { p: PickScore }) {
   );
 }
 
-function Live({ me, say }: { me: Me; say: (m: string, bad?: boolean) => void }) {
+function Live({ me, contest, say }: { me: Me; contest: A.ContestId; say: (m: string, bad?: boolean) => void }) {
   const last = me.last;
   void say;
   return (
     <>
       {last && (
         <div className="card featured">
-          <div className="row between"><span className="sec">{t.yesterday} · {last.date}</span>{last.score.streak > 1 && <span className="pill streak"><Icon n="flame" />{t.streak(last.score.streak)}</span>}</div>
+          <div className="row between"><span className="sec">{contest === '1d' ? t.yesterday : `${CONTEST_NAMES[contest]} · last round`} · {fmtKey(last.date)}</span>{last.score.streak > 1 && <span className="pill streak"><Icon n="flame" />{t.streak(last.score.streak)}</span>}</div>
           <div className="big" style={{ margin: '14px 0 6px' }}>{last.score.total}<small>{t.points}</small></div>
           <div className="sub">{t.trendedOf(last.score.hits, last.score.picks.length)}{last.score.perfect ? ` · ${t.perfect} +${last.score.perfect}` : ''}{last.score.streakBonus ? ` · ${t.streakBonus} +${last.score.streakBonus}` : ''}</div>
           <div style={{ marginTop: 6 }}>{last.picks.map((p) => <PickLine key={p.coinId} p={p} />)}</div>
@@ -210,7 +248,7 @@ function Live({ me, say }: { me: Me; say: (m: string, bad?: boolean) => void }) 
         </div>
       )}
       <div className="card">
-        <div className="row between"><span className="sec">{t.liveTitle} · {me.live.date}</span><span className="pill"><Icon n="lock" />{t.locked}</span></div>
+        <div className="row between"><span className="sec">{t.liveTitle} · {fmtKey(me.live.date)}</span><span className="pill"><Icon n="lock" />{t.locked}</span></div>
         <div style={{ marginTop: 8 }}>
           {me.live.picks ? me.live.picks.map((p) => (
             <div className="pickrow" key={p.coin.id}><Av coin={p.coin} /><div className="grow"><div style={{ fontWeight: 500 }}>{p.coin.name} <span style={{ color: 'var(--mut2)', fontWeight: 400 }}>{p.coin.symbol}</span></div></div>
@@ -228,16 +266,17 @@ function Live({ me, say }: { me: Me; say: (m: string, bad?: boolean) => void }) 
   );
 }
 
-function Board({ me }: { me: Me }) {
+function Board({ me, contest }: { me: Me; contest: A.ContestId }) {
   const [scope, setScope] = useState<'daily' | 'season'>('daily');
   const [data, setData] = useState<{ rows: A.BoardRow[]; date: string; season: Me['season']['season'] } | null>(null);
-  useEffect(() => { setData(null); void A.getBoard(scope).then(setData).catch(() => setData({ rows: [], date: '', season: me.season.season })); }, [scope]);
+  useEffect(() => { setData(null); void A.getBoard(scope, undefined, contest).then(setData).catch(() => setData({ rows: [], date: '', season: me.season.season })); }, [scope]);
   return (
     <>
       <div className="h1">{t.tabBoard}</div>
-      <div className="tabs"><button className={`chip ${scope === 'daily' ? 'on' : ''}`} onClick={() => setScope('daily')}>{t.today}</button><button className={`chip ${scope === 'season' ? 'on' : ''}`} onClick={() => setScope('season')}>{t.season}</button></div>
-      {scope === 'season' && <div className="sub" style={{ marginBottom: 6 }}>{t.seasonLabel(me.season.season.n, me.season.season.start, me.season.season.end)}{me.season.rank ? ` · ${t.rankLabel}: #${me.season.rank} (${me.season.total})` : ''}</div>}
-      {scope === 'daily' && data?.date && <div className="sub">{data.date}</div>}
+      {contest !== '1d' && <div className="sub">{CONTEST_NAMES[contest]} contest · {me.contests?.find((c) => c.id === contest)?.boardMs ? `last ${Math.round((me.contests.find((c) => c.id === contest)!.boardMs) / 86_400_000)} days` : ''}</div>}
+      {contest === '1d' && <div className="tabs"><button className={`chip ${scope === 'daily' ? 'on' : ''}`} onClick={() => setScope('daily')}>{t.today}</button><button className={`chip ${scope === 'season' ? 'on' : ''}`} onClick={() => setScope('season')}>{t.season}</button></div>}
+      {contest === '1d' && scope === 'season' && <div className="sub" style={{ marginBottom: 6 }}>{t.seasonLabel(me.season.season.n, me.season.season.start, me.season.season.end)}{me.season.rank ? ` · ${t.rankLabel}: #${me.season.rank} (${me.season.total})` : ''}</div>}
+      {contest === '1d' && scope === 'daily' && data?.date && <div className="sub">{data.date}</div>}
       <div className="card board">
         {data === null && <div className="sub">{t.loading}</div>}
         {data?.rows.length === 0 && <div className="sub">{t.noScores}</div>}

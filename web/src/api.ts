@@ -17,7 +17,10 @@ export interface Me {
   referral: { link: string; invited: number; pointsPerInvite: number; cap: number };
   stats: { players: number; rounds: number; snapshots: number; drafts: number };
   rules: { draftSize: number; minPlayersForContrarian: number };
+  contests?: ContestView[];
 }
+export type ContestId = '1h' | '4h' | '1d' | '7d';
+export interface ContestView { id: ContestId; label: string; ms: number; boardMs: number; open: Me['open']; live: Me['live'] & { endsMs?: number }; last: Me['last']; lastDate: string; streak: number }
 
 /**
  * Two backends behind one set of calls:
@@ -59,9 +62,9 @@ export function call<T>(name: string, input: Record<string, unknown> = {}, legac
 export const getMe = () => call<Me>('me', {}, () => http<Me>('/api/me'));
 export const getCoins = (tab: string) => call<{ coins: Coin[]; snapshotAt: number | null }>('coins', { tab }, () => http(`/api/coins?tab=${tab}`));
 export const searchCoins = (q: string) => call<{ coins: Coin[] }>('searchCoins', { q }, () => http(`/api/coins/search?q=${encodeURIComponent(q)}`));
-export const saveDraft = (coinIds: string[]) => call<{ ok: boolean; date: string; coins: Coin[]; cardUrl: string | null }>('saveDraft', { coinIds }, () => http('/api/draft', { method: 'PUT', body: JSON.stringify({ coinIds }) }));
+export const saveDraft = (coinIds: string[], contest: ContestId = '1d') => call<{ ok: boolean; date: string; coins: Coin[]; cardUrl: string | null }>('saveDraft', { coinIds, contest }, () => http('/api/draft', { method: 'PUT', body: JSON.stringify({ coinIds }) }));
 export const markOnboarded = () => call('markOnboarded', {}, () => http('/api/onboarded', { method: 'POST', body: '{}' }));
-export const getBoard = (scope: 'daily' | 'season', date?: string) => call<{ scope: string; date: string; season: { n: number; start: string; end: string }; rows: BoardRow[] }>('leaderboard', { scope, ...(date ? { date } : {}) }, () => http(`/api/leaderboard?scope=${scope}${date ? `&date=${date}` : ''}`));
+export const getBoard = (scope: 'daily' | 'season', date?: string, contest: ContestId = '1d') => call<{ scope: string; date: string; season: { n: number; start: string; end: string }; rows: BoardRow[] }>('leaderboard', { scope, contest, ...(date ? { date } : {}) }, () => http(`/api/leaderboard?scope=${scope}${date ? `&date=${date}` : ''}`));
 export const getMyProof = (date: string) => call<{ date: string; userId: number; coinIds: string[]; nonce: string; leaf: string; proof: string[]; root: string; valid: boolean }>('myProof', { date }, () => http(`/api/verify/${date}/me`));
 export const getChain = (date: string) => call<{ committed: boolean; root?: string; onchain?: string; onchainMemo?: string | null; expectedMemo?: string; explorerUrl?: string | null; signature?: string | null; cluster?: string }>('chain', { date }, () => http(`/api/verify/${date}`));
 export const withDev = (url: string) => url;

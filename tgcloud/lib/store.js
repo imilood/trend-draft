@@ -6,6 +6,7 @@ import { now, utcDate, openRoundDate, liveRoundDate, cutoffMs, addDays, DAY_MS }
 import { fetchTrending, fetchMarkets, saveCoins } from './coingecko.js';
 import { buildTree, leafFor, proofFor, memoForRound, memoForResults, sha256hex } from './merkle.js';
 import { dayStats, scoreEntry, seasonOf } from './game.js';
+import { contestById, openKey, liveKey, keyOf, parseKey, prevKey, roundEnd, windowStart } from './contests.js';
 
 export class GameError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
 
@@ -67,8 +68,10 @@ export async function trendingNow() {
   return all`SELECT sc.rank, sc.coin_id AS id, COALESCE(c.symbol,sc.symbol) AS symbol, COALESCE(c.name,sc.name) AS name, c.thumb, sc.mcap_rank, sc.price, sc.change24h
     FROM snapshot_coins sc LEFT JOIN coins c ON c.id=sc.coin_id WHERE sc.snapshot_id=${s.id} ORDER BY sc.rank`;
 }
-export async function daySnapshots(date) {
-  const snaps = await all`SELECT id, ts FROM snapshots WHERE day=${date} ORDER BY ts`;
+/** Snapshots inside a round's window (a UTC day for daily rounds, the contest window otherwise). */
+export async function daySnapshots(key) {
+  const w = parseKey(key);
+  const snaps = await all`SELECT id, ts FROM snapshots WHERE ts>=${w.startMs} AND ts<${w.endMs} ORDER BY ts`;
   const out = [];
   for (const s of snaps) {
     const rows = await all`SELECT coin_id, rank FROM snapshot_coins WHERE snapshot_id=${s.id}`;
@@ -104,8 +107,9 @@ export async function getDraft(userId, date) {
   return { date, coinIds: rows.map((r) => r.coin_id), nonce: e.nonce, leaf: e.leaf, updatedAt: e.updated_at };
 }
 
-export async function saveDraft(userId, coinIds) {
-  const date = openRoundDate();
+export async function saveDraft(userId, coinIds, contest = '1d') {
+  if (!contestById(contest)) throw new GameError('bad_contest', 'Unknown contest');
+  const date = openKey(contest);
   if (now() >= cutoffMs(date)) throw new GameError('closed', 'This round is locked');
   const ids = [...new Set(coinIds.map((s) => String(s).trim()).filter(Boolean))];
   if (ids.length !== DRAFT_SIZE || ids.length !== coinIds.length) throw new GameError('bad_picks', `Pick exactly ${DRAFT_SIZE} different coins`);
@@ -118,7 +122,7 @@ export async function saveDraft(userId, coinIds) {
   else await run`INSERT OR IGNORE INTO entries(round_date,user_id,nonce,created_at,updated_at) VALUES(${date},${userId},${randomHex(12)},${t},${t})`;
   await run`DELETE FROM picks WHERE round_date=${date} AND user_id=${userId}`;
   for (let i = 0; i < ids.length; i++) await run`INSERT INTO picks(round_date,user_id,slot,coin_id) VALUES(${date},${userId},${i},${ids[i]})`;
-  if (first) await grantReferral(userId, date);
+  if (first) await grantReferral(userId, utcDate(t));
   return getDraft(userId, date);
 }
 
@@ -182,7 +186,7 @@ export async function proofForUser(date, userId) {
 }
 
 // ---------------------------------------------------------------- scoring
-export const scoringDueMs = (date) => cutoffMs(date) + DAY_MS + 5 * 60_000;
+export const scoringDueMs = (key) => roundEnd(key) + 5 * 60_000;
 
 /** Returns the scored players (with their scores) or null when nothing was done. */
 export async function scoreRound(date) {
@@ -190,6 +194,8 @@ export async function scoreRound(date) {
   if (!r || r.status !== 'locked') return null;
   if (now() < scoringDueMs(date)) return null;
   const snaps = await daySnapshots(date);
+  // short contests have only a snapshot or two per window: wait (up to 30 min) for one rather than score an empty window
+  if (!snaps.length && now() < roundEnd(date) + 30 * 60_000) return null;
   const stats = dayStats(snaps);
   const entries = await all`SELECT user_id FROM entries WHERE round_date=${date} AND leaf IS NOT NULL ORDER BY user_id`;
   const picksBy = new Map();
@@ -199,7 +205,7 @@ export async function scoreRound(date) {
     picksBy.set(e.user_id, ids);
     for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
   }
-  const prevDate = addDays(date, -1);
+  const prevDate = prevKey(date);
   const results = [];
   for (const e of entries) {
     const prev = await get`SELECT streak FROM scores WHERE round_date=${prevDate} AND user_id=${e.user_id}`;
@@ -220,6 +226,15 @@ const displayName = (u) => String(u.first_name).slice(0, 22);
 export async function dailyBoard(date, limit = 50) {
   const rows = await all`SELECT s.user_id, u.first_name, u.username, s.total, s.hits, s.streak FROM scores s JOIN users u ON u.id=s.user_id WHERE s.round_date=${date} ORDER BY s.total DESC, s.hits DESC, u.created_at ASC LIMIT ${limit}`;
   return rows.map((r, i) => ({ userId: r.user_id, name: displayName(r), total: r.total, hits: r.hits, streak: r.streak, rank: i + 1 }));
+}
+/** Board for the short contests: points over their rolling period (24h for hourly and 4h, 28 days for weekly). */
+export async function contestBoard(contest, limit = 50) {
+  const c = contestById(contest);
+  const prefix = `${c.id}:%`;
+  const minKey = keyOf(c, windowStart(c, now() - c.board));
+  const rows = await all`SELECT s.user_id, u.first_name, SUM(s.total) AS total, SUM(s.hits) AS hits, COUNT(*) AS rounds FROM scores s JOIN users u ON u.id=s.user_id
+    WHERE s.round_date LIKE ${prefix} AND s.round_date>=${minKey} GROUP BY s.user_id ORDER BY total DESC, hits DESC, u.created_at ASC LIMIT ${limit}`;
+  return rows.map((r, i) => ({ userId: r.user_id, name: displayName(r), total: r.total, hits: r.hits, rounds: r.rounds, rank: i + 1 }));
 }
 export const seasonInfo = (date = liveRoundDate()) => seasonOf(date, SEASON_START, SEASON_DAYS);
 export async function seasonBoard(date = liveRoundDate(), limit = 50) {
@@ -259,8 +274,9 @@ export async function savedScore(userId, date) {
   const r = await get`SELECT detail FROM scores WHERE round_date=${date} AND user_id=${userId}`;
   return r ? JSON.parse(r.detail) : null;
 }
-export async function currentStreak(userId, today = liveRoundDate()) {
-  for (const d of [addDays(today, -1), addDays(today, -2)]) {
+export async function currentStreak(userId, contest = '1d') {
+  const live = liveKey(contest);
+  for (const d of [prevKey(live), prevKey(prevKey(live))]) {
     const r = await get`SELECT streak FROM scores WHERE round_date=${d} AND user_id=${userId}`;
     if (r) return r.streak;
   }

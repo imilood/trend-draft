@@ -19,4 +19,5 @@ CREATE UNIQUE INDEX IF NOT EXISTS "snapshot_coins_uq" ON "snapshot_coins" ("snap
 CREATE INDEX IF NOT EXISTS "snapshot_coins_coin" ON "snapshot_coins" ("coin_id");
 CREATE TABLE IF NOT EXISTS "snapshots" ("id" INTEGER PRIMARY KEY AUTOINCREMENT, "ts" INTEGER NOT NULL, "day" TEXT NOT NULL, "source" TEXT NOT NULL, "n_coins" INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS "snapshots_day" ON "snapshots" ("day");
+CREATE INDEX IF NOT EXISTS "snapshots_ts" ON "snapshots" ("ts");
 CREATE TABLE IF NOT EXISTS "users" ("id" INTEGER PRIMARY KEY, "username" TEXT, "first_name" TEXT NOT NULL DEFAULT 'Player', "lang" TEXT, "ref_by" INTEGER, "ref_code" TEXT NOT NULL UNIQUE, "muted" INTEGER NOT NULL DEFAULT 0, "onboarded" INTEGER NOT NULL DEFAULT 0, "created_at" INTEGER NOT NULL, "last_seen" INTEGER NOT NULL, "last_reminder_date" TEXT);

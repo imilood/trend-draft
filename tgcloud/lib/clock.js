@@ -9,4 +9,4 @@ export const openRoundDate = (ms = now()) => addDays(utcDate(ms), 1);
 /** The round being observed right now (today, UTC). */
 export const liveRoundDate = (ms = now()) => utcDate(ms);
 /** Picks for round T lock at T 00:00 UTC. */
-export const cutoffMs = (roundDate) => dayStartMs(roundDate);
+export const cutoffMs = (key) => (/^\d{4}-\d{2}-\d{2}$/.test(key) ? dayStartMs(key) : Date.parse(key.slice(key.indexOf(':') + 1) + ':00Z'));

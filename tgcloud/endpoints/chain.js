@@ -1,12 +1,12 @@
 // On-chain check: does the memo on Solana equal what our database says was committed?
-import { player, EndpointError, DATE_RE } from '../lib/endpoint.js';
+import { player, EndpointError, KEY_RE } from '../lib/endpoint.js';
 import { readMemo } from '../lib/chain.js';
 import * as S from '../lib/store.js';
 import { explorerTx as ex } from '../lib/links.js';
 
 export default player(async (input) => {
   const date = String(input.date ?? '');
-  if (!DATE_RE.test(date)) throw new EndpointError('Bad date', { code: 'bad_date' });
+  if (!KEY_RE.test(date)) throw new EndpointError('Bad date', { code: 'bad_date' });
   const round = await S.getRound(date);
   if (!round?.merkle_root) return { date, committed: false };
   let onchain = 'pending';
