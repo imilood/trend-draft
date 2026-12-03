@@ -4,33 +4,28 @@ import type { Coin, Me, PickScore } from './api';
 import { t } from './i18n';
 import { haptic, shareLink, openExternal, inTelegram, devUser, tg } from './tg';
 import { verifyInBrowser } from './verify';
+import { Icon } from './icons';
+import type { IconName } from './icons';
 
 type Tab = 'draft' | 'live' | 'board' | 'invite';
+type CId = A.ContestId;
 const fmtPrice = (p: number | null) => p == null ? '' : p >= 1 ? `$${p.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : `$${p.toPrecision(3)}`;
-const fmtLeft = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); if (s >= 86400) return `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`; return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m ${String(s % 60).padStart(2, '0')}s`; };
+const fmtLeft = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); if (s >= 86400) return `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m`; if (s >= 3600) return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}m ${String(s % 60).padStart(2, '0')}s`; return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`; };
 const fmtKey = (k: string) => (k.includes(':') ? `${k.slice(k.indexOf(':') + 1).replace('T', ' ')} UTC` : `${k} UTC`);
-const CONTEST_NAMES: Record<A.ContestId, string> = { '1h': '1 hour', '4h': '4 hours', '1d': 'Daily', '7d': 'Weekly' };
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const clock = (ms: number, long: boolean) => { const d = new Date(ms); const hh = `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`; return long ? `${DAYS[d.getUTCDay()]} ${hh}` : hh; };
 
-/** Contest picker: one card per timeframe, each with its own live countdown to the next lock. */
-function ContestBar({ me, offset, contest, onPick }: { me: Me; offset: number; contest: A.ContestId; onPick: (c: A.ContestId) => void }) {
-  const [, tick] = useState(0);
-  useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(i); }, []);
-  const nowMs = Date.now() + offset;
-  return (
-    <div className="contests">
-      {(me.contests ?? []).map((c) => {
-        const left = c.open.cutoffMs - nowMs;
-        return (
-          <button key={c.id} className={`contest ${contest === c.id ? 'on' : ''} ${c.open.draft ? 'in' : ''}`} onClick={() => { haptic('select'); onPick(c.id); }}>
-            <span className="cn">{CONTEST_NAMES[c.id]}</span>
-            <span className="cl">{left > 0 ? fmtLeft(left) : '…'}</span>
-            <span className="cs">{c.open.draft ? <><Icon n="check" />in</> : `${c.open.nEntries ?? 0} ${t.players}`}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
+const CONTEST: Record<CId, { name: string; short: string; icon: IconName; len: string; what: string }> = {
+  '1h': { name: 'Hourly', short: '1h', icon: 'zap', len: '1 hour', what: 'Fast rounds. Picks lock on the hour and the round lasts one hour.' },
+  '4h': { name: '4 hours', short: '4h', icon: 'clock', len: '4 hours', what: 'Six rounds a day. Picks lock every 4 hours (00, 04, 08, 12, 16, 20 UTC).' },
+  '1d': { name: 'Daily', short: '24h', icon: 'calendar', len: '24 hours', what: 'One round per day. Picks lock at 00:00 UTC and the round lasts the whole day.' },
+  '7d': { name: 'Weekly', short: '7d', icon: 'trophy', len: '7 days', what: 'Long game. Picks lock Monday 00:00 UTC and the round lasts a week.' },
+};
+const COIN_IMG: Record<string, string> = {
+  bitcoin: 'https://coin-images.coingecko.com/coins/images/1/small/bitcoin.png',
+  ethereum: 'https://coin-images.coingecko.com/coins/images/279/small/ethereum.png',
+  solana: 'https://coin-images.coingecko.com/coins/images/4128/small/solana.png',
+};
 
 /** One-tap invite: Telegram's native share sheet with a prepared card (logo + Play button with the player's referral link); falls back to a t.me share link. */
 async function inviteFriends(link: string) {
@@ -41,13 +36,22 @@ async function inviteFriends(link: string) {
   shareLink(link, t.inviteText);
 }
 
+function Av({ coin, size }: { coin: Pick<Coin, 'thumb' | 'symbol'>; size?: number }) {
+  const [bad, setBad] = useState(false);
+  const st = size ? { width: size, height: size } : undefined;
+  return coin.thumb && !bad ? <img className="av" style={st} src={coin.thumb} alt="" onError={() => setBad(true)} /> : <div className="av" style={st}>{coin.symbol.slice(0, 2)}</div>;
+}
+const Empty = ({ icon, title, text, action }: { icon: IconName; title: string; text: string; action?: React.ReactNode }) => (
+  <div className="empty"><div className="eic"><Icon n={icon} size={30} /></div><div className="et">{title}</div><div className="sub">{text}</div>{action}</div>
+);
+
 function GateScreen({ gate, onChecked }: { gate: NonNullable<Me['gate']>; onChecked: () => void }) {
   const [busy, setBusy] = useState(false);
   const [no, setNo] = useState(false);
   const recheck = async () => { setBusy(true); setNo(false); try { const r = await A.checkMembership(); if (r.member) { haptic('success'); onChecked(); } else { haptic('error'); setNo(true); } } catch { setNo(true); } setBusy(false); };
   return (
     <div className="ob">
-      <div className="ic"><Icon n="lock" /></div>
+      <div className="ic"><Icon n="lock" size={34} /></div>
       <h1>Join {gate.channel} to play</h1>
       <p>Trend Draft is for our community: results, new contests and announcements go to the channel. Join, then come back and tap "I joined".</p>
       <button className="btn" onClick={() => { haptic('light'); if (tg?.openTelegramLink) tg.openTelegramLink(gate.url); else window.open(gate.url, '_blank'); }}>Join channel</button>
@@ -57,21 +61,46 @@ function GateScreen({ gate, onChecked }: { gate: NonNullable<Me['gate']>; onChec
   );
 }
 
-function Av({ coin, size }: { coin: Pick<Coin, 'thumb' | 'symbol'>; size?: number }) {
-  const [bad, setBad] = useState(false);
-  const st = size ? { width: size, height: size } : undefined;
-  return coin.thumb && !bad ? <img className="av" style={st} src={coin.thumb} alt="" onError={() => setBad(true)} /> : <div className="av" style={st}>{coin.symbol.slice(0, 2)}</div>;
+// ---------------------------------------------------------------- onboarding (swipeable, re-openable from the "?" button)
+function ArtPick() {
+  return (<div className="art"><div className="artcoins">{(['bitcoin', 'ethereum', 'solana'] as const).map((id, i) => <div key={id} className={`artcoin c${i}`}><Av coin={{ thumb: COIN_IMG[id], symbol: id.slice(0, 3).toUpperCase() }} size={54} /><span className="chk"><Icon n="check" size={13} /></span></div>)}</div>
+    <div className="artline"><Icon n="trend" size={18} /><span>CoinGecko trending list</span></div></div>);
+}
+function ArtScore() {
+  const rows = [['Solana', 'Trended, best rank #2', '+150', true], ['Ethereum', 'Not on the list', '+0', false], ['Bitcoin', 'Trended, best rank #1', '+150', true]] as const;
+  return (<div className="art"><div className="artcard">{rows.map(([n, d, p, hit]) => <div className="artrow" key={n}><span className={`dot ${hit ? 'hit' : 'miss'}`}><Icon n={hit ? 'check' : 'x'} size={13} /></span><div className="grow"><b>{n}</b><span>{d}</span></div><i>{p}</i></div>)}
+    <div className="arttot"><span>Total</span><b>300</b></div></div></div>);
+}
+function ArtContests() {
+  return (<div className="art"><div className="artgrid">{(['1h', '4h', '1d', '7d'] as CId[]).map((c) => <div className="artc" key={c}><Icon n={CONTEST[c].icon} size={22} /><b>{CONTEST[c].name}</b><span>{CONTEST[c].len}</span></div>)}</div></div>);
+}
+function ArtInvite() {
+  return (<div className="art"><div className="artinv"><div className="avs">{['A', 'B', 'C'].map((x) => <span key={x}>{x}</span>)}<span className="more">+</span></div><div className="artline"><Icon n="gift" size={18} /><span>+30 points per friend</span></div><div className="artline"><Icon n="trophy" size={18} /><span>Climb the leaderboard</span></div></div></div>);
+}
+const SLIDES: { art: React.ReactNode; title: string; text: string }[] = [
+  { art: <ArtPick />, title: 'Guess what will trend', text: 'CoinGecko publishes a list of the coins people search for most. Pick 3 coins you think will be on that list. It is free and you do not need a wallet.' },
+  { art: <ArtScore />, title: 'Score points', text: 'Every pick that shows up on the trending list earns +100, plus up to +50 for a high rank. Rare picks earn a bonus. All 3 right? +50 more.' },
+  { art: <ArtContests />, title: 'Pick a contest', text: 'Play several at once: hourly, 4 hours, daily or weekly. Each has its own timer. Picks lock when the round starts, results arrive a few minutes after it ends.' },
+  { art: <ArtInvite />, title: 'Invite and climb', text: 'Friends who play their first round earn you +30 points each. Everyone competes on the leaderboards, and every pick is sealed on Solana so nobody can cheat.' },
+];
+function Onboarding({ onDone, again }: { onDone: () => void; again?: boolean }) {
+  const [i, setI] = useState(0);
+  const scroller = useRef<HTMLDivElement>(null);
+  const go = (k: number) => { setI(k); const el = scroller.current; if (el) el.scrollTo({ left: el.clientWidth * k, behavior: 'smooth' }); };
+  const last = i === SLIDES.length - 1;
+  return (
+    <div className="obx">
+      <div className="obtop"><span className="sub">{i + 1} / {SLIDES.length}</span>{!last && <button className="link" onClick={onDone}>Skip</button>}{again && last && <button className="link" onClick={onDone}>Close</button>}</div>
+      <div className="slides" ref={scroller} onScroll={(e) => { const el = e.currentTarget; const k = Math.round(el.scrollLeft / el.clientWidth); if (k !== i) setI(k); }}>
+        {SLIDES.map((s, k) => <section key={k} className="slide">{s.art}<h1>{s.title}</h1><p>{s.text}</p></section>)}
+      </div>
+      <div className="dots">{SLIDES.map((_, k) => <i key={k} className={k === i ? 'on' : ''} onClick={() => go(k)} />)}</div>
+      <button className="btn" onClick={() => (last ? onDone() : go(i + 1))}>{last ? (again ? 'Got it' : "Let's play") : 'Next'}</button>
+    </div>
+  );
 }
 
-const paths = {
-  draft: 'M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z', live: 'M3 12h4l3-9 4 18 3-9h4',
-  board: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0zM17 5h3v2a3 3 0 01-3 3M7 5H4v2a3 3 0 003 3', invite: 'M16 11a4 4 0 10-8 0 4 4 0 008 0zM3 21a7 7 0 0118 0',
-  flame: 'M12 3c1 3.5 5 5.5 5 10a5 5 0 01-10 0c0-2 1-3 2-4 .3 1.2 1 2 2 2-1-3 0-6 1-8z', plus: 'M12 5v14M5 12h14', check: 'M5 12.5l4.5 4.5L19 7.5', x: 'M6 6l12 12M18 6L6 18',
-  trend: 'M3 17l6-6 4 4 8-8M15 7h6v6', target: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 16.5a4.5 4.5 0 100-9 4.5 4.5 0 000 9zM12 12h.01', lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 017 0v3', arrow: 'M7 17L17 7M9 7h8v8',
-} as const;
-type IconName = keyof typeof paths;
-const Icon = ({ n }: { n: IconName }) => <svg className="i" viewBox="0 0 24 24"><path d={paths[n]} /></svg>;
-
+// ---------------------------------------------------------------- app shell
 export function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -79,10 +108,11 @@ export function App() {
   const [toast, setToast] = useState<{ msg: string; bad?: boolean } | null>(null);
   const [offset, setOffset] = useState(0);
   const [onboarding, setOnboarding] = useState(false);
-  const [contest, setContest] = useState<A.ContestId>('1d');
+  const [help, setHelp] = useState(false);
+  const [contest, setContest] = useState<CId>('1d');
 
   const load = useCallback(async () => {
-    try { const m = await A.getMe(); setMe(m); setOffset(m.now - Date.now()); setErr(null); if (!m.user.onboarded && !new URLSearchParams(location.search).has('skipob')) setOnboarding(true); }
+    try { const m = await A.getMe(); setMe(m); setOffset(m.now - Date.now()); setErr(null); if (!(m.gate && !m.gate.member) && !m.user.onboarded && !new URLSearchParams(location.search).has('skipob')) setOnboarding(true); }
     catch (e) { setErr((e as A.ApiError).code ?? 'error'); }
   }, []);
   useEffect(() => { void load(); const i = setInterval(() => void load(), 60_000); return () => clearInterval(i); }, [load]);
@@ -99,123 +129,174 @@ export function App() {
   }, [load, offset]);
   const say = (msg: string, bad = false) => { setToast({ msg, bad }); setTimeout(() => setToast(null), 3200); };
 
-  if (err === 'unauthorized' || (!inTelegram && !devUser && err)) return <div className="ob"><div className="ic"><Icon n="trend" /></div><h1>Trend Draft</h1><p>{t.openInTelegram}</p></div>;
+  if (err === 'unauthorized' || (!inTelegram && !devUser && err)) return <div className="ob"><div className="ic"><Icon n="trend" size={34} /></div><h1>Trend Draft</h1><p>{t.openInTelegram}</p></div>;
   if (err && !me) return <div className="ob"><p>{t.err}</p><button className="btn" onClick={() => void load()}>{t.retry}</button></div>;
-  if (!me) return <div className="ob"><p>{t.loading}</p></div>;
+  if (!me) return <div className="ob"><div className="spin" /><p>{t.loading}</p></div>;
   if (me.gate && !me.gate.member) return <GateScreen gate={me.gate} onChecked={() => void load()} />;
   if (onboarding) return <Onboarding onDone={() => { setOnboarding(false); void A.markOnboarded(); }} />;
+  if (help) return <Onboarding again onDone={() => setHelp(false)} />;
 
   const cv = me.contests?.find((c) => c.id === contest);
   const view: Me = cv ? { ...me, open: cv.open, live: cv.live, last: cv.last, lastDate: cv.lastDate, streak: cv.streak } : me;
+  const TABS: { k: Tab; label: string; icon: IconName }[] = [{ k: 'draft', label: 'Play', icon: 'target' }, { k: 'live', label: 'Results', icon: 'flag' }, { k: 'board', label: 'Leaders', icon: 'trophy' }, { k: 'invite', label: 'Invite', icon: 'users' }];
   return (
     <>
-      <div className="brand"><span className="row" style={{ gap: 8 }}><img src="/favicon.svg" alt="" width={26} height={26} style={{ borderRadius: 8 }} /><span>Trend<b>&nbsp;Draft</b></span></span>
-        <span className="row"><button className="pill invite" onClick={() => void inviteFriends(me.referral.link)}><Icon n="invite" />Invite</button>{me.streak > 0 && <span className="pill streak"><Icon n="flame" />{t.streak(me.streak)}</span>}<span className="pill">{me.stats.players} {t.players}</span></span></div>
+      <div className="brand">
+        <span className="row" style={{ gap: 8 }}><img src="/favicon.svg" alt="" width={28} height={28} style={{ borderRadius: 9 }} /><span>Trend<b>&nbsp;Draft</b></span></span>
+        <span className="row" style={{ gap: 6 }}>
+          <button className="iconbtn" aria-label="How to play" onClick={() => { haptic('select'); setHelp(true); }}><Icon n="help" size={19} /></button>
+          <button className="pill invite" onClick={() => void inviteFriends(me.referral.link)}><Icon n="users" size={15} />Invite</button>
+        </span>
+      </div>
       <ContestBar me={me} offset={offset} contest={contest} onPick={setContest} />
       {toast && <div className={`toast ${toast.bad ? 'bad' : ''}`}><Icon n={toast.bad ? 'x' : 'check'} />{toast.msg}</div>}
-      {tab === 'draft' && <Draft key={contest} me={view} contest={contest} offset={offset} reload={load} say={say} />}
-      {tab === 'live' && <Live me={view} contest={contest} say={say} />}
+      {tab === 'draft' && <Play key={contest} me={view} contest={contest} offset={offset} reload={load} say={say} goResults={() => setTab('live')} />}
+      {tab === 'live' && <Results me={view} contest={contest} goPlay={() => setTab('draft')} />}
       {tab === 'board' && <Board key={contest} me={me} contest={contest} />}
       {tab === 'invite' && <Invite me={me} say={say} />}
-      <div className="foot">{t.dataBy} · <a onClick={() => openExternal('https://www.coingecko.com')}>coingecko.com</a><br />{t.how}: {t.howD}</div>
+      <div className="foot">{t.dataBy} · <a onClick={() => openExternal('https://www.coingecko.com')}>coingecko.com</a></div>
       <nav className="nav"><div>
-        {(['draft', 'live', 'board', 'invite'] as Tab[]).map((k) => (
-          <button key={k} className={tab === k ? 'on' : ''} onClick={() => { haptic('select'); setTab(k); window.scrollTo(0, 0); }}><Icon n={k} />{({ draft: t.tabDraft, live: t.tabLive, board: t.tabBoard, invite: t.tabInvite })[k]}</button>
+        {TABS.map((x) => (
+          <button key={x.k} className={tab === x.k ? 'on' : ''} onClick={() => { haptic('select'); setTab(x.k); window.scrollTo(0, 0); }}><Icon n={x.icon} />{x.label}</button>
         ))}
       </div></nav>
     </>
   );
 }
 
-function Onboarding({ onDone }: { onDone: () => void }) {
-  const [i, setI] = useState(0);
-  const slides: { ic: IconName; t: string; d: string }[] = [{ ic: 'trend', t: t.ob1t, d: t.ob1d }, { ic: 'target', t: t.ob2t, d: t.ob2d }, { ic: 'lock', t: t.ob3t, d: t.ob3d }];
-  const s = slides[i];
+/** Contest picker: one card per timeframe with its own countdown to the next lock. */
+function ContestBar({ me, offset, contest, onPick }: { me: Me; offset: number; contest: CId; onPick: (c: CId) => void }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(i); }, []);
+  const nowMs = Date.now() + offset;
   return (
-    <div className="ob">
-      <div className="ic"><Icon n={s.ic} /></div><h1>{s.t}</h1><p>{s.d}</p>
-      <div className="dots">{slides.map((_, k) => <i key={k} className={k === i ? 'on' : ''} />)}</div>
-      <button className="btn" onClick={() => (i < 2 ? setI(i + 1) : onDone())}>{i < 2 ? t.next : t.start}</button>
-      {i < 2 && <button className="btn ghost" onClick={onDone}>{t.skip}</button>}
+    <div className="contests" role="tablist">
+      {(me.contests ?? []).map((c) => {
+        const left = c.open.cutoffMs - nowMs; const m = CONTEST[c.id];
+        return (
+          <button key={c.id} role="tab" aria-selected={contest === c.id} className={`contest ${contest === c.id ? 'on' : ''} ${c.open.draft ? 'in' : ''}`} onClick={() => { haptic('select'); onPick(c.id); }}>
+            <span className="ct"><Icon n={m.icon} size={16} /><span className="cn">{m.name}</span></span>
+            <span className="cl">{left > 0 ? fmtLeft(left) : '…'}</span>
+            <span className="cs">{c.open.draft ? <><Icon n="check" size={12} />picks in</> : 'to pick'}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-function Draft({ me, contest, offset, reload, say }: { me: Me; contest: A.ContestId; offset: number; reload: () => Promise<void>; say: (m: string, bad?: boolean) => void }) {
+// ---------------------------------------------------------------- Play: journey + picking
+function Step({ n, icon, label, sub, state }: { n: number; icon: IconName; label: string; sub: string; state: 'done' | 'active' | 'todo' }) {
+  return (<div className={`step ${state}`}><div className="sdot">{state === 'done' ? <Icon n="check" size={16} /> : <Icon n={icon} size={16} />}</div><div className="slab">{n}. {label}</div><div className="ssub">{sub}</div></div>);
+}
+
+function Play({ me, contest, offset, reload, say, goResults }: { me: Me; contest: CId; offset: number; reload: () => Promise<void>; say: (m: string, bad?: boolean) => void; goResults: () => void }) {
   const saved = me.open.draft?.coins ?? [];
   const [picks, setPicks] = useState<Coin[]>(saved);
+  const [picking, setPicking] = useState(saved.length === 0);
   const [tab, setTab] = useState<'trending' | 'movers' | 'top' | 'search'>('trending');
   const [list, setList] = useState<Coin[] | null>(null);
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState(me.open.cutoffMs - (Date.now() + offset));
-  const [cardUrl, setCardUrl] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const dirty = useMemo(() => picks.map((c) => c.id).sort().join() !== saved.map((c) => c.id).sort().join(), [picks, saved]);
   const need = me.rules.draftSize;
+  const c = CONTEST[contest];
+  const cinfo = me.contests?.find((x) => x.id === contest);
+  const winMs = cinfo?.ms ?? 86_400_000;
+  const long = contest === '1d' || contest === '7d';
+  const lockAt = me.open.cutoffMs, endAt = lockAt + winMs, resAt = endAt + 5 * 60_000;
+  const hasSaved = saved.length === need;
 
   useEffect(() => { const i = setInterval(() => setLeft(me.open.cutoffMs - (Date.now() + offset)), 1000); return () => clearInterval(i); }, [me.open.cutoffMs, offset]);
   useEffect(() => { if (left <= 0) void reload(); }, [left <= 0]);
   useEffect(() => {
-    if (tab === 'search') return;
+    if (!picking || tab === 'search') return;
     setList(null); void A.getCoins(tab).then((r) => setList(r.coins)).catch(() => setList([]));
-  }, [tab]);
+  }, [tab, picking]);
   useEffect(() => {
     if (tab !== 'search' || q.trim().length < 2) { if (tab === 'search') setList([]); return; }
     const h = setTimeout(() => { A.searchCoins(q).then((r) => setList(r.coins)).catch((e: A.ApiError) => { setList([]); say(e.code === 'slow_down' ? t.coingeckoDown : t.err, true); }); }, 450);
     return () => clearTimeout(h);
   }, [q, tab]);
 
-  const toggle = (c: Coin) => {
+  const toggle = (coin: Coin) => {
     haptic('select');
-    setPicks((p) => (p.some((x) => x.id === c.id) ? p.filter((x) => x.id !== c.id) : p.length >= need ? [...p.slice(1), c] : [...p, c]));
+    setPicks((p) => (p.some((x) => x.id === coin.id) ? p.filter((x) => x.id !== coin.id) : p.length >= need ? [...p.slice(1), coin] : [...p, coin]));
   };
   const submit = async () => {
     setBusy(true);
-    try { const r = await A.saveDraft(picks.map((c) => c.id), contest); haptic('success'); setCardUrl(r.cardUrl); say(t.saved); await reload(); }
+    try { await A.saveDraft(picks.map((x) => x.id), contest); haptic('success'); say('Picks locked in. Good luck!'); setPicking(false); await reload(); }
     catch (e) { haptic('error'); if ((e as A.ApiError).code === 'not_member') void reload(); say((e as A.ApiError).message || t.err, true); }
     setBusy(false);
   };
   const closed = left <= 0;
+  const startPicking = () => { setPicking(true); haptic('light'); setTimeout(() => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); };
+
+  const s1: 'done' | 'active' = hasSaved && !dirty ? 'done' : 'active';
+  const s2: 'done' | 'active' | 'todo' = closed ? 'done' : s1 === 'done' ? 'active' : 'todo';
+  const statusLine = closed ? 'Round is locking…' : !hasSaved ? `Pick ${need} coins before the round locks` : dirty ? 'You changed your picks. Lock them in.' : 'Your picks are saved. You can still change them until the lock.';
 
   return (
     <>
-      <div className="row between"><div><div className="h1">{contest === '1d' ? t.draftTitle : `${CONTEST_NAMES[contest]} contest`}</div><div className="sub">{contest === '1d' ? t.pick3 : `Pick 3 coins you think will be on CoinGecko's trending list during ${CONTEST_NAMES[contest] === '1 hour' ? 'the next hour' : CONTEST_NAMES[contest] === '4 hours' ? 'the next 4 hours' : 'next week'}.`}</div></div></div>
-      <div className="row between" style={{ margin: '8px 0 0' }}><span className="pill">{fmtKey(me.open.date)}</span><span className={`pill ${closed ? '' : 'acc'}`}>{closed ? t.closed : `${t.closesIn} ${fmtLeft(left)}`}</span></div>
-      <div className="tray">
-        {Array.from({ length: need }).map((_, i) => {
-          const c = picks[i];
-          return c ? (
-            <div key={c.id} className="slot full" onClick={() => toggle(c)}><span className="x"><Icon n="x" /></span><Av coin={c} /><span className="sym">{c.symbol}</span><span className="nm">{c.name}</span></div>
-          ) : (<div key={i} className="slot"><Icon n="plus" />{t.slotEmpty}</div>);
-        })}
+      <div className="card journey">
+        <div className="row between"><div><div className="eyebrow">{c.name} contest · {c.len} rounds</div><div className="jt">{closed ? 'Locking…' : `Locks in ${fmtLeft(left)}`}</div></div>
+          {me.streak > 0 && <span className="pill streak"><Icon n="flame" size={14} />{me.streak} in a row</span>}</div>
+        <div className="steps">
+          <Step n={1} icon="pencil" label="Pick" state={s1} sub={hasSaved ? 'Saved' : `${picks.length}/${need} chosen`} />
+          <div className="sline" />
+          <Step n={2} icon="lock" label="Lock" state={s2} sub={clock(lockAt, long)} />
+          <div className="sline" />
+          <Step n={3} icon="flag" label="Results" state="todo" sub={`~${clock(resAt, long)}`} />
+        </div>
+        <div className="tray">
+          {Array.from({ length: need }).map((_, i) => {
+            const coin = picks[i];
+            return coin ? (
+              <div key={coin.id} className="slot full" onClick={() => picking && toggle(coin)}>{picking && <span className="x"><Icon n="x" size={12} /></span>}<Av coin={coin} size={44} /><span className="sym">{coin.symbol}</span><span className="nm">{coin.name}</span></div>
+            ) : (<div key={i} className="slot" onClick={startPicking}><div className="plusc"><Icon n="plus" size={18} /></div>Coin {i + 1}</div>);
+          })}
+        </div>
+        <div className="status"><Icon n="info" size={15} />{statusLine}</div>
+        <div className="how"><b>{c.name}:</b> {c.what} Picks for this round are scored on the trending lists seen from {clock(lockAt, long)} to {clock(endAt, long)}; results arrive about 5 minutes after.</div>
+        {!picking && hasSaved && (
+          <div className="row" style={{ marginTop: 14 }}>
+            <button className="btn ghost" style={{ flex: 1 }} onClick={startPicking}><Icon n="pencil" size={16} />Edit picks</button>
+            <button className="btn" style={{ flex: 1 }} onClick={() => void inviteFriends(me.referral.link)}><Icon n="users" size={16} />Invite friends</button>
+          </div>
+        )}
+        {!picking && !hasSaved && <button className="btn" style={{ marginTop: 14 }} onClick={startPicking}><Icon n="target" size={18} />Pick your 3 coins</button>}
+        {me.last && <button className="linkrow" onClick={goResults}><span className="row"><Icon n="flag" size={16} />Last round: {me.last.score.total} points · {me.last.score.hits}/{me.last.score.picks.length} trended</span><Icon n="chevron" size={16} /></button>}
       </div>
-      <div className="sub" style={{ fontSize: 12, margin: '4px 2px 0' }}>{t.hint}</div>
-      <div className="tabs">
-        {(['trending', 'movers', 'top', 'search'] as const).map((k) => <button key={k} className={`chip ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{({ trending: t.trending, movers: t.movers, top: t.top, search: t.search })[k]}</button>)}
-      </div>
-      {tab === 'search' && <input className="search" autoFocus placeholder={t.searchPh} value={q} onChange={(e) => setQ(e.target.value)} />}
-      <div>
-        {list === null && <div className="sub" style={{ padding: 16 }}>{t.loading}</div>}
-        {list?.map((c) => {
-          const sel = picks.some((p) => p.id === c.id);
-          return (
-            <button key={c.id} className={`coin ${sel ? 'sel' : ''}`} onClick={() => toggle(c)} disabled={closed}>
-              <Av coin={c} />
-              <div className="grow"><div className="nm">{c.name} <span>{c.symbol}</span></div>
-                <div className="meta"><bdi>{c.mcapRank ? `#${c.mcapRank} · ` : ''}{fmtPrice(c.price)}</bdi> {c.change24h != null && <bdi className={c.change24h >= 0 ? 'up' : 'down'}>{c.change24h >= 0 ? '+' : ''}{c.change24h.toFixed(1)}%</bdi>}</div></div>
-              {c.trendingRank ? <span className="tag"><Icon n="flame" />#{c.trendingRank}</span> : null}
-              <span className="add"><Icon n={sel ? 'check' : 'plus'} /></span>
-            </button>
-          );
-        })}
-        {list?.length === 0 && tab === 'search' && q.length >= 2 && <div className="sub" style={{ padding: 16 }}>—</div>}
-      </div>
-      {saved.length === need && !dirty && (
-        <div className="card"><div className="sub">{t.saved}. Challenge your friends: +{me.referral.pointsPerInvite} points for each friend who plays.</div>
-          <button className="btn" style={{ marginTop: 12 }} onClick={() => void inviteFriends(me.referral.link)}>Invite friends</button></div>
+
+      {picking && (
+        <div ref={listRef}>
+          <div className="sectionh"><Icon n="trend" size={18} /><div><div className="st">Choose your coins</div><div className="sub">Tap a coin to pick it. {t.hint}</div></div></div>
+          <div className="tabs">
+            {(['trending', 'movers', 'top', 'search'] as const).map((k) => <button key={k} className={`chip ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{k === 'search' && <Icon n="search" size={14} />}{({ trending: t.trending, movers: t.movers, top: t.top, search: t.search })[k]}</button>)}
+          </div>
+          {tab === 'search' && <input className="search" autoFocus placeholder={t.searchPh} value={q} onChange={(e) => setQ(e.target.value)} />}
+          <div>
+            {list === null && <div className="sub" style={{ padding: 16 }}>{t.loading}</div>}
+            {list?.map((coin) => {
+              const sel = picks.some((p) => p.id === coin.id);
+              return (
+                <button key={coin.id} className={`coin ${sel ? 'sel' : ''}`} onClick={() => toggle(coin)} disabled={closed}>
+                  <Av coin={coin} size={42} />
+                  <div className="grow"><div className="nm">{coin.name} <span>{coin.symbol}</span></div>
+                    <div className="meta"><bdi>{coin.mcapRank ? `#${coin.mcapRank} · ` : ''}{fmtPrice(coin.price)}</bdi> {coin.change24h != null && <bdi className={coin.change24h >= 0 ? 'up' : 'down'}>{coin.change24h >= 0 ? '+' : ''}{coin.change24h.toFixed(1)}%</bdi>}</div></div>
+                  {coin.trendingRank ? <span className="tag"><Icon n="flame" size={13} />#{coin.trendingRank} now</span> : null}
+                  <span className="add"><Icon n={sel ? 'check' : 'plus'} size={18} /></span>
+                </button>
+              );
+            })}
+            {list?.length === 0 && tab === 'search' && q.length >= 2 && <Empty icon="search" title="No coins found" text="Try another name or symbol." />}
+          </div>
+          <div className="bar"><button className="btn" disabled={busy || closed || picks.length !== need || !dirty} onClick={() => void submit()}>
+            {busy ? t.saving : picks.length !== need ? `Pick ${need - picks.length} more coin${need - picks.length > 1 ? 's' : ''}` : hasSaved ? 'Update my picks' : <><Icon n="lock" size={17} />Lock in my picks</>}</button></div>
+        </div>
       )}
-      <div className="bar"><button className="btn" disabled={busy || closed || picks.length !== need || !dirty} onClick={() => void submit()}>
-        {busy ? t.saving : picks.length !== need ? t.pickMore(need - picks.length) : saved.length ? t.update : t.lock}</button></div>
     </>
   );
 }
@@ -247,68 +328,84 @@ function ProofPanel({ round, uid }: { round: Me['live']; uid?: number }) {
   );
 }
 
-function PickLine({ p }: { p: PickScore }) {
+
+// ---------------------------------------------------------------- Results: why you got your points
+function Breakdown({ p }: { p: PickScore }) {
   return (
-    <div className="pickrow"><Av coin={p.coin} />
-      <div className="grow"><div style={{ fontWeight: 500 }}>{p.coin.name} <span style={{ color: 'var(--mut2)', fontWeight: 400 }}>{p.coin.symbol}</span></div>
-        <div className={p.hit ? 'ok' : 'no'} style={{ fontSize: 13 }}>{p.hit ? `${t.hitSoFar} · ${t.rank} #${p.bestRank}${p.contrarian > 0 ? ` · ${t.rare} +${p.contrarian}` : ''}` : t.miss}</div></div>
-      <div className={`pts ${p.hit ? '' : 'miss'}`}>+{p.points}</div></div>
+    <div className="bk">
+      <div className="row"><Av coin={p.coin} size={40} />
+        <div className="grow"><div style={{ fontWeight: 500 }}>{p.coin.name} <span className="mutsym">{p.coin.symbol}</span></div>
+          <div className={p.hit ? 'ok' : 'no'} style={{ fontSize: 13 }}>{p.hit ? `Trended${p.bestRank ? ` · best rank #${p.bestRank}` : ''}` : 'Did not make the trending list'}</div></div>
+        <div className={`pts ${p.hit ? '' : 'miss'}`}>+{p.points}</div></div>
+      {p.hit && (
+        <div className="parts"><span>Trended <b>+{p.base}</b></span>{p.rankBonus > 0 && <span>Rank bonus <b>+{p.rankBonus}</b></span>}{p.contrarian > 0 && <span>Rare pick ({Math.round(p.pickShare * 100)}% chose it) <b>+{p.contrarian}</b></span>}</div>
+      )}
+    </div>
   );
 }
 
-function Live({ me, contest, say }: { me: Me; contest: A.ContestId; say: (m: string, bad?: boolean) => void }) {
+function Results({ me, contest, goPlay }: { me: Me; contest: CId; goPlay: () => void }) {
   const last = me.last;
-  void say;
+  const m = CONTEST[contest];
   return (
     <>
-      {last && (
+      <div className="sectionh"><Icon n="flag" size={18} /><div><div className="st">{m.name} results</div><div className="sub">Finished rounds show here with a full explanation of your points.</div></div></div>
+      {last ? (
         <div className="card featured">
-          <div className="row between"><span className="sec">{contest === '1d' ? t.yesterday : `${CONTEST_NAMES[contest]} · last round`} · {fmtKey(last.date)}</span>{last.score.streak > 1 && <span className="pill streak"><Icon n="flame" />{t.streak(last.score.streak)}</span>}</div>
-          <div className="big" style={{ margin: '14px 0 6px' }}>{last.score.total}<small>{t.points}</small></div>
-          <div className="sub">{t.trendedOf(last.score.hits, last.score.picks.length)}{last.score.perfect ? ` · ${t.perfect} +${last.score.perfect}` : ''}{last.score.streakBonus ? ` · ${t.streakBonus} +${last.score.streakBonus}` : ''}</div>
-          <div style={{ marginTop: 6 }}>{last.picks.map((p) => <PickLine key={p.coinId} p={p} />)}</div>
-          <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => void inviteFriends(me.referral.link)}>Invite friends</button>
-          <button className="btn" style={{ marginTop: 14 }} onClick={() => shareLink(me.referral.link, `I scored ${last.score.total} points on Trend Draft (${last.score.hits}/${last.score.picks.length} coins trended). Beat me!`)}>{t.share}</button>
-          {last.cardUrl && <img className="cardimg" src={last.cardUrl} alt="" loading="lazy" />}
-          {last.round.commit && <div className="hr" />}
-          {last.round.commit && <div className="mono">{last.round.commit.memo}</div>}
+          <div className="row between"><span className="eyebrow">Round {fmtKey(last.date)}</span>{last.score.streak > 1 && <span className="pill streak"><Icon n="flame" size={14} />{last.score.streak} in a row</span>}</div>
+          <div className="big" style={{ margin: '12px 0 4px' }}>{last.score.total}<small>points</small></div>
+          <div className="sub">{last.score.hits} of {last.score.picks.length} picks made the trending list.</div>
+          <div className="sectionlbl">How you got these points</div>
+          {last.picks.map((p) => <Breakdown key={p.coinId} p={p} />)}
+          {(last.score.perfect > 0 || last.score.streakBonus > 0) && <div className="parts" style={{ marginTop: 10 }}>{last.score.perfect > 0 && <span>Perfect draft (all picks trended) <b>+{last.score.perfect}</b></span>}{last.score.streakBonus > 0 && <span>Streak bonus <b>+{last.score.streakBonus}</b></span>}</div>}
+          <button className="btn" style={{ marginTop: 14 }} onClick={() => shareLink(me.referral.link, `I scored ${last.score.total} points on Trend Draft (${last.score.hits}/${last.score.picks.length} coins trended). Beat me!`)}><Icon n="share" size={16} />Share my score</button>
+          <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => void inviteFriends(me.referral.link)}><Icon n="users" size={16} />Invite friends</button>
         </div>
+      ) : (
+        <Empty icon="hourglass" title="No finished round yet" text={`Make your picks on the Play tab. Results for this ${m.len} contest appear a few minutes after the round ends.`} action={<button className="btn" style={{ marginTop: 14 }} onClick={goPlay}>Go pick coins</button>} />
       )}
       <div className="card">
-        <div className="row between"><span className="sec">{t.liveTitle} · {fmtKey(me.live.date)}</span><span className="pill"><Icon n="lock" />{t.locked}</span></div>
+        <div className="row between"><span className="eyebrow">Round in progress · {fmtKey(me.live.date)}</span><span className="pill"><Icon n="lock" size={13} />Locked</span></div>
         <div style={{ marginTop: 8 }}>
           {me.live.picks ? me.live.picks.map((p) => (
-            <div className="pickrow" key={p.coin.id}><Av coin={p.coin} /><div className="grow"><div style={{ fontWeight: 500 }}>{p.coin.name} <span style={{ color: 'var(--mut2)', fontWeight: 400 }}>{p.coin.symbol}</span></div></div>
-              <span className={`tag ${p.hit ? 'hit' : ''}`}>{p.hit ? <><Icon n="flame" />{t.hitSoFar} #{p.bestRank}</> : t.notYet}</span></div>
-          )) : <div className="sub">{t.noPicksToday}</div>}
+            <div className="pickrow" key={p.coin.id}><Av coin={p.coin} size={40} /><div className="grow"><div style={{ fontWeight: 500 }}>{p.coin.name} <span className="mutsym">{p.coin.symbol}</span></div></div>
+              <span className={`tag ${p.hit ? 'hit' : ''}`}>{p.hit ? <><Icon n="flame" size={13} />Trending #{p.bestRank}</> : 'Not yet'}</span></div>
+          )) : <Empty icon="eye" title="You are not in this round" text="You did not pick before it locked. Join the next one from the Play tab." />}
         </div>
         <div className="hr" />
         <ProofPanel round={me.live} />
       </div>
       {me.live.crowd.length > 0 && (
-        <div className="card"><span className="sec">{t.crowd}</span>
-          {me.live.crowd.map((c) => (<div className="pickrow" key={c.id}><Av coin={c} /><div className="grow" style={{ fontWeight: 500 }}>{c.symbol}</div><span className="pill acc">{Math.round(c.share * 100)}%</span></div>))}
+        <div className="card"><span className="eyebrow">Most picked coins this round</span>
+          {me.live.crowd.map((c) => (<div className="pickrow" key={c.id}><Av coin={c} size={36} /><div className="grow" style={{ fontWeight: 500 }}>{c.symbol}</div><span className="pill acc">{Math.round(c.share * 100)}% of players</span></div>))}
         </div>)}
     </>
   );
 }
 
-function Board({ me, contest }: { me: Me; contest: A.ContestId }) {
+function Board({ me, contest }: { me: Me; contest: CId }) {
   const [scope, setScope] = useState<'daily' | 'season'>('daily');
   const [data, setData] = useState<{ rows: A.BoardRow[]; date: string; season: Me['season']['season'] } | null>(null);
   useEffect(() => { setData(null); void A.getBoard(scope, undefined, contest).then(setData).catch(() => setData({ rows: [], date: '', season: me.season.season })); }, [scope]);
+  const cinfo = me.contests?.find((c) => c.id === contest);
+  const days = cinfo?.boardMs ? Math.round(cinfo.boardMs / 86_400_000) : 0;
+  const medal = (r: number) => (r === 1 ? 'gold' : r === 2 ? 'silver' : r === 3 ? 'bronze' : '');
   return (
     <>
-      <div className="h1">{t.tabBoard}</div>
-      {contest !== '1d' && <div className="sub">{CONTEST_NAMES[contest]} contest · {me.contests?.find((c) => c.id === contest)?.boardMs ? `last ${Math.round((me.contests.find((c) => c.id === contest)!.boardMs) / 86_400_000)} days` : ''}</div>}
-      {contest === '1d' && <div className="tabs"><button className={`chip ${scope === 'daily' ? 'on' : ''}`} onClick={() => setScope('daily')}>{t.today}</button><button className={`chip ${scope === 'season' ? 'on' : ''}`} onClick={() => setScope('season')}>{t.season}</button></div>}
-      {contest === '1d' && scope === 'season' && <div className="sub" style={{ marginBottom: 6 }}>{t.seasonLabel(me.season.season.n, me.season.season.start, me.season.season.end)}{me.season.rank ? ` · ${t.rankLabel}: #${me.season.rank} (${me.season.total})` : ''}</div>}
-      {contest === '1d' && scope === 'daily' && data?.date && <div className="sub">{data.date}</div>}
+      <div className="sectionh"><Icon n="trophy" size={18} /><div><div className="st">{CONTEST[contest].name} leaderboard</div>
+        <div className="sub">{contest === '1d' ? (scope === 'season' ? t.seasonLabel(me.season.season.n, me.season.season.start, me.season.season.end) : `Scores from ${data?.date || 'the latest finished day'}`) : `Points from this contest over the last ${days >= 1 ? (days === 1 ? '24 hours' : `${days} days`) : 'period'}.`}</div></div></div>
+      {contest === '1d' && <div className="tabs"><button className={`chip ${scope === 'daily' ? 'on' : ''}`} onClick={() => setScope('daily')}>Latest day</button><button className={`chip ${scope === 'season' ? 'on' : ''}`} onClick={() => setScope('season')}>Season</button></div>}
+      {contest === '1d' && scope === 'season' && me.season.rank && <div className="card slim"><Icon n="medal" size={18} />Your rank: <b>#{me.season.rank}</b> · {me.season.total} points</div>}
       <div className="card board">
         {data === null && <div className="sub">{t.loading}</div>}
-        {data?.rows.length === 0 && <div className="sub">{t.noScores}</div>}
+        {data?.rows.length === 0 && <Empty icon="trophy" title="No scores yet" text="The board fills up when the first round finishes. Make your picks to be on it." />}
         {data?.rows.map((r) => (
-          <div key={r.userId} className={`r ${r.userId === me.user.id ? 'me' : ''}`}><div className="n">{r.rank}</div><div className="grow" style={{ fontWeight: 500 }}>{r.name}{r.userId === me.user.id ? ` (${t.you})` : ''}</div><div className="pts">{r.total}</div></div>
+          <div key={r.userId} className={`r ${r.userId === me.user.id ? 'me' : ''}`}>
+            <div className={`n ${medal(r.rank)}`}>{r.rank <= 3 ? <Icon n="medal" size={16} /> : r.rank}</div>
+            <div className="lav">{r.name.slice(0, 1).toUpperCase()}</div>
+            <div className="grow" style={{ fontWeight: 500 }}>{r.name}{r.userId === me.user.id ? ' (you)' : ''}<div className="sub" style={{ fontSize: 12 }}>{r.hits} {r.hits === 1 ? "coin" : "coins"} trended</div></div>
+            <div className="pts">{r.total}</div>
+          </div>
         ))}
       </div>
     </>
@@ -317,16 +414,21 @@ function Board({ me, contest }: { me: Me; contest: A.ContestId }) {
 
 function Invite({ me, say }: { me: Me; say: (m: string) => void }) {
   const r = me.referral;
-  const copy = async () => { try { await navigator.clipboard.writeText(r.link); say(t.copied); } catch { say(r.link); } };
+  const copy = async () => { try { await navigator.clipboard.writeText(r.link); say('Link copied'); } catch { say(r.link); } };
   const sd = me.season;
+  const steps: [IconName, string, string][] = [['share', 'Send your link', 'One tap opens Telegram\'s share sheet with a ready-made card.'], ['target', 'A friend plays', 'They open the game and lock in their first picks.'], ['gift', `You get +${r.pointsPerInvite} points`, `For each friend who plays, up to ${r.cap} friends per season.`]];
   return (
     <>
-      <div className="h1">{t.inviteTitle}</div><div className="sub">{t.inviteD(r.pointsPerInvite, r.cap)}</div>
-      <div className="card"><div className="row"><div className="stat"><b>{r.invited}</b><span>{t.invited}</span></div><div className="stat"><b>+{r.earned ?? 0}</b><span>earned from invites</span></div><div className="stat"><b>{sd.total}</b><span>{t.season} · {t.points}</span></div><div className="stat"><b>{sd.rank ? `#${sd.rank}` : '—'}</b><span>{t.rankLabel}</span></div></div></div>
-      <div className="card"><div className="mono" style={{ marginBottom: 12 }}>{r.link}</div>
-        <button className="btn" onClick={() => void inviteFriends(r.link)}>Invite friends</button>
-        <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => shareLink(r.link, t.inviteText)}>{t.sendInvite}</button>
-        <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => void copy()}>{t.copy}</button></div>
+      <div className="sectionh"><Icon n="users" size={18} /><div><div className="st">Invite friends</div><div className="sub">Earn points and compete together on the leaderboard.</div></div></div>
+      <div className="card"><div className="row stats"><div className="stat"><b>{r.invited}</b><span>Friends joined</span></div><div className="stat"><b>+{r.earned ?? 0}</b><span>Points earned</span></div><div className="stat"><b>{sd.rank ? `#${sd.rank}` : '—'}</b><span>Season rank</span></div></div></div>
+      <div className="card">
+        {steps.map(([ic, ti, tx], i) => (<div className="how3" key={ti}><div className="n3"><Icon n={ic} size={18} /></div><div><div style={{ fontWeight: 500 }}>{i + 1}. {ti}</div><div className="sub">{tx}</div></div></div>))}
+        <button className="btn" style={{ marginTop: 14 }} onClick={() => void inviteFriends(r.link)}><Icon n="users" size={17} />Invite friends</button>
+        <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => void copy()}><Icon n="copy" size={16} />Copy link</button>
+        <div className="mono" style={{ marginTop: 12 }}>{r.link}</div>
+      </div>
+      <div className="card"><div className="eyebrow">How scoring works</div>
+        <div className="parts col"><span>Pick trends on CoinGecko <b>+100</b></span><span>High rank bonus <b>up to +50</b></span><span>Rare pick bonus <b>up to +50%</b></span><span>All 3 picks trended <b>+50</b></span><span>Playing rounds in a row <b>+10 each, max +50</b></span></div></div>
     </>
   );
 }
