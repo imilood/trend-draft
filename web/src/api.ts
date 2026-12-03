@@ -14,10 +14,11 @@ export interface Me {
   last: { date: string; score: Score; picks: PickScore[]; cardUrl: string | null; round: RoundPub } | null;
   lastDate: string; streak: number;
   season: { season: { n: number; start: string; end: string }; total: number; bonus: number; hits: number; rounds: number; rank: number | null };
-  referral: { link: string; invited: number; pointsPerInvite: number; cap: number };
+  referral: { link: string; invited: number; earned?: number; pointsPerInvite: number; cap: number };
   stats: { players: number; rounds: number; snapshots: number; drafts: number };
   rules: { draftSize: number; minPlayersForContrarian: number };
   contests?: ContestView[];
+  gate?: { member: boolean; channel: string; url: string };
 }
 export type ContestId = '1h' | '4h' | '1d' | '7d';
 export interface ContestView { id: ContestId; label: string; ms: number; boardMs: number; open: Me['open']; live: Me['live'] & { endsMs?: number }; last: Me['last']; lastDate: string; streak: number }
@@ -68,3 +69,5 @@ export const getBoard = (scope: 'daily' | 'season', date?: string, contest: Cont
 export const getMyProof = (date: string) => call<{ date: string; userId: number; coinIds: string[]; nonce: string; leaf: string; proof: string[]; root: string; valid: boolean }>('myProof', { date }, () => http(`/api/verify/${date}/me`));
 export const getChain = (date: string) => call<{ committed: boolean; root?: string; onchain?: string; onchainMemo?: string | null; expectedMemo?: string; explorerUrl?: string | null; signature?: string | null; cluster?: string }>('chain', { date }, () => http(`/api/verify/${date}`));
 export const withDev = (url: string) => url;
+export const prepareShare = () => call<{ id: string; link: string }>('prepareShare', {});
+export const checkMembership = () => call<{ member: boolean; channel: string; url: string }>('checkMembership', {});

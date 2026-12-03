@@ -105,6 +105,13 @@ export const bonuses = table('bonuses', {
   refUser: integer('ref_user'),
 }, (t) => ({ uq: uniqueIndex('bonuses_uq').on(t.userId, t.reason, t.refUser) }));
 
+// Channel membership cache (see lib/gate.js).
+export const members = table('members', {
+  userId: integer('user_id').primaryKey(),
+  isMember: integer('is_member').notNull(),
+  checkedAt: integer('checked_at').notNull(),
+});
+
 export const kv = table('kv', {
   k: text('k').primaryKey(),
   v: text('v'),

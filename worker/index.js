@@ -5,6 +5,8 @@ import { pendingMemos, stats } from '../tgcloud/lib/store.js';
 import { kvSet } from '../tgcloud/lib/db.js';
 import message from '../tgcloud/handlers/message.js';
 import myChatMember from '../tgcloud/handlers/my_chat_member.js';
+import callbackQuery from '../tgcloud/handlers/callback_query.js';
+import inlineQuery from '../tgcloud/handlers/inline_query.js';
 
 import { registry } from './registry.js';
 
@@ -59,6 +61,8 @@ async function handleUpdate(upd) {
   try {
     if (upd.message) await message(upd.message, {});
     else if (upd.my_chat_member) await myChatMember(upd.my_chat_member, {});
+    else if (upd.callback_query) await callbackQuery(upd.callback_query, {});
+    else if (upd.inline_query) await inlineQuery(upd.inline_query, {});
   } catch (e) {
     const msg = `${new Date().toISOString()} ${String(e?.description ?? e?.message ?? e).slice(0, 300)}`;
     console.error('update failed', msg);

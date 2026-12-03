@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as A from './api';
 import type { Coin, Me, PickScore } from './api';
 import { t } from './i18n';
-import { haptic, shareLink, openExternal, inTelegram, devUser } from './tg';
+import { haptic, shareLink, openExternal, inTelegram, devUser, tg } from './tg';
 import { verifyInBrowser } from './verify';
 
 type Tab = 'draft' | 'live' | 'board' | 'invite';
@@ -28,6 +28,31 @@ function ContestBar({ me, offset, contest, onPick }: { me: Me; offset: number; c
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** One-tap invite: Telegram's native share sheet with a prepared card (logo + Play button with the player's referral link); falls back to a t.me share link. */
+async function inviteFriends(link: string) {
+  const w = tg;
+  if (w?.shareMessage && w.isVersionAtLeast?.('8.0')) {
+    try { const r = await A.prepareShare(); w.shareMessage(r.id); haptic('success'); return; } catch { /* fall back below */ }
+  }
+  shareLink(link, t.inviteText);
+}
+
+function GateScreen({ gate, onChecked }: { gate: NonNullable<Me['gate']>; onChecked: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [no, setNo] = useState(false);
+  const recheck = async () => { setBusy(true); setNo(false); try { const r = await A.checkMembership(); if (r.member) { haptic('success'); onChecked(); } else { haptic('error'); setNo(true); } } catch { setNo(true); } setBusy(false); };
+  return (
+    <div className="ob">
+      <div className="ic"><Icon n="lock" /></div>
+      <h1>Join {gate.channel} to play</h1>
+      <p>Trend Draft is for our community: results, new contests and announcements go to the channel. Join, then come back and tap "I joined".</p>
+      <button className="btn" onClick={() => { haptic('light'); if (tg?.openTelegramLink) tg.openTelegramLink(gate.url); else window.open(gate.url, '_blank'); }}>Join channel</button>
+      <button className="btn ghost" disabled={busy} onClick={() => void recheck()}>{busy ? t.loading : 'I joined'}</button>
+      {no && <p style={{ marginTop: 12 }} className="no">Not a member yet. Join the channel first, then tap again.</p>}
     </div>
   );
 }
@@ -77,6 +102,7 @@ export function App() {
   if (err === 'unauthorized' || (!inTelegram && !devUser && err)) return <div className="ob"><div className="ic"><Icon n="trend" /></div><h1>Trend Draft</h1><p>{t.openInTelegram}</p></div>;
   if (err && !me) return <div className="ob"><p>{t.err}</p><button className="btn" onClick={() => void load()}>{t.retry}</button></div>;
   if (!me) return <div className="ob"><p>{t.loading}</p></div>;
+  if (me.gate && !me.gate.member) return <GateScreen gate={me.gate} onChecked={() => void load()} />;
   if (onboarding) return <Onboarding onDone={() => { setOnboarding(false); void A.markOnboarded(); }} />;
 
   const cv = me.contests?.find((c) => c.id === contest);
@@ -84,7 +110,7 @@ export function App() {
   return (
     <>
       <div className="brand"><span className="row" style={{ gap: 8 }}><img src="/favicon.svg" alt="" width={26} height={26} style={{ borderRadius: 8 }} /><span>Trend<b>&nbsp;Draft</b></span></span>
-        <span className="row">{me.streak > 0 && <span className="pill streak"><Icon n="flame" />{t.streak(me.streak)}</span>}<span className="pill">{me.stats.players} {t.players}</span></span></div>
+        <span className="row"><button className="pill invite" onClick={() => void inviteFriends(me.referral.link)}><Icon n="invite" />Invite</button>{me.streak > 0 && <span className="pill streak"><Icon n="flame" />{t.streak(me.streak)}</span>}<span className="pill">{me.stats.players} {t.players}</span></span></div>
       <ContestBar me={me} offset={offset} contest={contest} onPick={setContest} />
       {toast && <div className={`toast ${toast.bad ? 'bad' : ''}`}><Icon n={toast.bad ? 'x' : 'check'} />{toast.msg}</div>}
       {tab === 'draft' && <Draft key={contest} me={view} contest={contest} offset={offset} reload={load} say={say} />}
@@ -146,7 +172,7 @@ function Draft({ me, contest, offset, reload, say }: { me: Me; contest: A.Contes
   const submit = async () => {
     setBusy(true);
     try { const r = await A.saveDraft(picks.map((c) => c.id), contest); haptic('success'); setCardUrl(r.cardUrl); say(t.saved); await reload(); }
-    catch (e) { haptic('error'); say((e as A.ApiError).message || t.err, true); }
+    catch (e) { haptic('error'); if ((e as A.ApiError).code === 'not_member') void reload(); say((e as A.ApiError).message || t.err, true); }
     setBusy(false);
   };
   const closed = left <= 0;
@@ -184,9 +210,9 @@ function Draft({ me, contest, offset, reload, say }: { me: Me; contest: A.Contes
         })}
         {list?.length === 0 && tab === 'search' && q.length >= 2 && <div className="sub" style={{ padding: 16 }}>—</div>}
       </div>
-      {cardUrl && saved.length === need && !dirty && (
-        <div className="card"><div className="sub">{t.saved}</div>
-          <button className="btn ghost small" style={{ marginTop: 12 }} onClick={() => shareLink(me.referral.link, `${t.inviteText}`)}>{t.cardShare}</button></div>
+      {saved.length === need && !dirty && (
+        <div className="card"><div className="sub">{t.saved}. Challenge your friends: +{me.referral.pointsPerInvite} points for each friend who plays.</div>
+          <button className="btn" style={{ marginTop: 12 }} onClick={() => void inviteFriends(me.referral.link)}>Invite friends</button></div>
       )}
       <div className="bar"><button className="btn" disabled={busy || closed || picks.length !== need || !dirty} onClick={() => void submit()}>
         {busy ? t.saving : picks.length !== need ? t.pickMore(need - picks.length) : saved.length ? t.update : t.lock}</button></div>
@@ -241,6 +267,7 @@ function Live({ me, contest, say }: { me: Me; contest: A.ContestId; say: (m: str
           <div className="big" style={{ margin: '14px 0 6px' }}>{last.score.total}<small>{t.points}</small></div>
           <div className="sub">{t.trendedOf(last.score.hits, last.score.picks.length)}{last.score.perfect ? ` · ${t.perfect} +${last.score.perfect}` : ''}{last.score.streakBonus ? ` · ${t.streakBonus} +${last.score.streakBonus}` : ''}</div>
           <div style={{ marginTop: 6 }}>{last.picks.map((p) => <PickLine key={p.coinId} p={p} />)}</div>
+          <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => void inviteFriends(me.referral.link)}>Invite friends</button>
           <button className="btn" style={{ marginTop: 14 }} onClick={() => shareLink(me.referral.link, `I scored ${last.score.total} points on Trend Draft (${last.score.hits}/${last.score.picks.length} coins trended). Beat me!`)}>{t.share}</button>
           {last.cardUrl && <img className="cardimg" src={last.cardUrl} alt="" loading="lazy" />}
           {last.round.commit && <div className="hr" />}
@@ -295,9 +322,10 @@ function Invite({ me, say }: { me: Me; say: (m: string) => void }) {
   return (
     <>
       <div className="h1">{t.inviteTitle}</div><div className="sub">{t.inviteD(r.pointsPerInvite, r.cap)}</div>
-      <div className="card"><div className="row"><div className="stat"><b>{r.invited}</b><span>{t.invited}</span></div><div className="stat"><b>{sd.total}</b><span>{t.season} · {t.points}</span></div><div className="stat"><b>{sd.rank ? `#${sd.rank}` : '—'}</b><span>{t.rankLabel}</span></div></div></div>
+      <div className="card"><div className="row"><div className="stat"><b>{r.invited}</b><span>{t.invited}</span></div><div className="stat"><b>+{r.earned ?? 0}</b><span>earned from invites</span></div><div className="stat"><b>{sd.total}</b><span>{t.season} · {t.points}</span></div><div className="stat"><b>{sd.rank ? `#${sd.rank}` : '—'}</b><span>{t.rankLabel}</span></div></div></div>
       <div className="card"><div className="mono" style={{ marginBottom: 12 }}>{r.link}</div>
-        <button className="btn" onClick={() => shareLink(r.link, t.inviteText)}>{t.sendInvite}</button>
+        <button className="btn" onClick={() => void inviteFriends(r.link)}>Invite friends</button>
+        <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => shareLink(r.link, t.inviteText)}>{t.sendInvite}</button>
         <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => void copy()}>{t.copy}</button></div>
     </>
   );

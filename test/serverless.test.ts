@@ -90,3 +90,33 @@ describe('concurrent contests (1h, 4h, daily, weekly)', () => {
   });
   it('merkle proofs verify for short-contest rounds too', () => { expect(out.proof).toBe(true); });
 });
+
+describe('channel gate and one-tap invite', () => {
+  const r = spawnSync('node', ['--import', './scripts/tgcloud-local/register.mjs', 'scripts/tgcloud-local/bot-smoke.mjs'], { cwd: root, encoding: 'utf8' });
+  const out = JSON.parse(r.stdout.split('\n').find((l) => l.startsWith('BOTJSON:'))!.slice(8));
+  it('non-members get a join prompt with Join / I joined buttons, and the referral is still recorded', () => {
+    const m = out.gateStart[0].params;
+    expect(m.text).toContain('join our channel @trenddraft');
+    expect(m.reply_markup.inline_keyboard[0][0].url).toBe('https://t.me/trenddraft');
+    expect(m.reply_markup.inline_keyboard[1][0].callback_data).toBe('gate_check');
+    expect(out.gateRef).toBe(5);
+  });
+  it('the Mini App API returns only the gate for non-members and blocks drafting with not_member', () => {
+    expect(out.gateMe.gate.member).toBe(false);
+    expect(out.gateMe.open).toBeUndefined();
+    expect(out.gateSave).toBe('not_member');
+    expect(out.gateStillOut.member).toBe(false);
+  });
+  it('"I joined" rechecks, unlocks and welcomes', () => {
+    expect(out.gateCb).toEqual(['answerCallbackQuery', 'sendMessage']);
+    expect(out.gateIn.member).toBe(true);
+    expect(out.gateMeIn.member).toBe(true);
+    expect(out.gateSaveIn).toBe(true);
+  });
+  it('prepares a share message with the referral link and answers inline queries', () => {
+    expect(out.share.id).toBe('PM1');
+    expect(out.shareCall.url).toContain('?start=ref_');
+    expect(out.inline).toEqual(['photo', 'article']);
+  });
+  it('the invite stats count invitees and the points they earned', () => { expect(out.refStats).toMatchObject({ invited: 2, earned: 60 }); });
+});

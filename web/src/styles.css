@@ -121,3 +121,6 @@ input.search:focus { border-color:var(--acc); }
 .contest.in .cs { color:var(--hit); }
 .contest.on { border-color:var(--acc); background:var(--acc-soft); }
 .contest.on .cn { color:var(--acc-ink); }
+
+.pill.invite { background:var(--acc); color:var(--on-acc); border:0; cursor:pointer; font:inherit; font-size:13px; font-weight:var(--w-strong); }
+.pill.invite svg.i { stroke:var(--on-acc); }

@@ -10,5 +10,5 @@ const call = async (method, body) => {
   const r = await (await fetch(`https://api.telegram.org/bot${token}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
   console.log(method, r.ok ? 'ok' : `FAILED: ${r.description}`);
 };
-await call('setWebhook', { url: `${base}/bot`, secret_token: secret, allowed_updates: ['message', 'my_chat_member'], drop_pending_updates: false, max_connections: 20 });
+await call('setWebhook', { url: `${base}/bot`, secret_token: secret, allowed_updates: ['message', 'my_chat_member', 'callback_query', 'inline_query'], drop_pending_updates: false, max_connections: 20 });
 await call('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Play', web_app: { url: `${base}/` } } });

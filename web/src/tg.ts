@@ -3,7 +3,7 @@ type TG = {
   initData: string; initDataUnsafe?: { user?: { language_code?: string }; start_param?: string };
   ready(): void; expand(): void; setHeaderColor?(c: string): void; setBackgroundColor?(c: string): void;
   HapticFeedback?: { impactOccurred(s: string): void; notificationOccurred(s: string): void; selectionChanged(): void };
-  openTelegramLink?(u: string): void; openLink?(u: string): void; colorScheme?: string;
+  openTelegramLink?(u: string): void; shareMessage?(id: string, cb?: (sent: boolean) => void): void; isVersionAtLeast?(v: string): boolean; openLink?(u: string): void; colorScheme?: string;
 };
 export const tg: TG | undefined = (window as unknown as { Telegram?: { WebApp?: TG } }).Telegram?.WebApp;
 const qs = new URLSearchParams(location.search);

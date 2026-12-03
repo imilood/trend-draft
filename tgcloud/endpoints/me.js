@@ -2,6 +2,7 @@ import { player, coinOut, roundPublic, rules, referralRules, now, cutoffMs } fro
 import { CONTESTS, openKey, liveKey, prevKey, roundEnd } from '../lib/contests.js';
 import * as S from '../lib/store.js';
 import { shareLink } from '../lib/links.js';
+import { isMember, gateInfo } from '../lib/gate.js';
 
 /** Everything the Mini App shows for one contest: the open round (draft), the live round and the last scored one. */
 async function view(uid, cid) {
@@ -24,6 +25,8 @@ async function view(uid, cid) {
 
 export default player(async (_in, { user }) => {
   const uid = user.id;
+  // not a channel member yet: only the gate screen is shown (the referral was already recorded when the user was created)
+  if (!(await isMember(uid))) return { gate: gateInfo(false), user: { id: user.id, name: user.first_name, onboarded: !!user.onboarded, muted: !!user.muted, refCode: user.ref_code }, now: now() };
   const ref = await S.referralStats(uid);
   const views = await Promise.all(CONTESTS.map((c) => view(uid, c.id)));
   const daily = views[CONTESTS.findIndex((c) => c.id === '1d')];
@@ -33,8 +36,9 @@ export default player(async (_in, { user }) => {
     ...daily, // legacy top-level fields = the daily contest
     contests: CONTESTS.map((c, i) => ({ id: c.id, label: c.label, ms: c.ms, boardMs: c.board, ...views[i] })),
     season: await S.userSeasonTotals(uid),
-    referral: { link: await shareLink(user.ref_code), invited: ref.invited, ...referralRules },
+    gate: gateInfo(true),
+    referral: { link: await shareLink(user.ref_code), invited: ref.invited, earned: ref.earned, ...referralRules },
     stats: await S.stats(), attribution: 'Data by CoinGecko',
     rules: rules(),
   };
-});
+}, { gate: false });

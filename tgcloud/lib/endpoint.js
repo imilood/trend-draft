@@ -4,6 +4,7 @@ import { DRAFT_SIZE, MIN_PLAYERS_CONTRARIAN, REFERRAL_POINTS, REFERRAL_CAP, SOLA
 import { now, cutoffMs, openRoundDate, liveRoundDate, addDays } from './clock.js';
 import { tick } from './tick.js';
 import * as S from './store.js';
+import { isMember } from './gate.js';
 import { explorerTx } from './links.js';
 
 export { EndpointError };
@@ -11,12 +12,13 @@ export { KEY_RE } from './contests.js';
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Endpoint for a Mini App player. `opts.tick: false` skips the lazy tick (e.g. for admin calls). */
-export function player(fn) {
+export function player(fn, opts = {}) {
   return async (input, ctx) => {
     const tg = ctx?.initData?.user;
     if (!tg?.id) throw new EndpointError('Open this from Telegram', { code: 'no_user' });
     const sp = ctx.initData.start_param;
     const user = await S.upsertUser(tg, typeof sp === 'string' && sp.startsWith('ref_') ? sp : null);
+    if (opts.gate !== false && !(await isMember(user.id))) throw new EndpointError('Join the channel first', { code: 'not_member' });
     try { await tick(); } catch (e) { console.warn('[tick] error', String(e?.message ?? e).slice(0, 160)); }
     try { return await fn(input ?? {}, { user, ctx }); }
     catch (e) { if (e instanceof S.GameError) throw new EndpointError(e.message, { code: e.code }); throw e; }

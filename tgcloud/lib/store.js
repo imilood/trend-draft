@@ -38,7 +38,8 @@ export const getUser = (id) => get`SELECT * FROM users WHERE id=${id}`;
 export const setOnboarded = (id) => run`UPDATE users SET onboarded=1 WHERE id=${id}`;
 export const setMuted = (id, m) => run`UPDATE users SET muted=${m ? 1 : 0} WHERE id=${id}`;
 export async function referralStats(userId) {
-  return { invited: (await get`SELECT COUNT(*) c FROM bonuses WHERE user_id=${userId} AND reason='referral'`).c };
+  const r = await get`SELECT COUNT(*) c, COALESCE(SUM(points),0) p FROM bonuses WHERE user_id=${userId} AND reason='referral'`;
+  return { invited: r.c, earned: r.p };
 }
 
 // ---------------------------------------------------------------- coins + snapshots

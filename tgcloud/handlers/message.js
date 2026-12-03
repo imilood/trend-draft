@@ -7,6 +7,7 @@ import { tick } from '../lib/tick.js';
 import { shareLink, shareUrl, playKeyboard } from '../lib/links.js';
 import { fmtLeft, resultMessage } from '../lib/notify.js';
 import { REFERRAL_POINTS, REFERRAL_CAP } from '../lib/config.js';
+import { isMember, joinKeyboard, JOIN_TEXT } from '../lib/gate.js';
 
 const reply = (chatId, text, kb) => api.sendMessage({ chat_id: chatId, text, ...(kb ? { reply_markup: kb } : {}), link_preview_options: { is_disabled: true } });
 
@@ -18,6 +19,8 @@ export default async function (message) {
   const arg = rest.join(' ');
   const chat = message.chat;
   const u = await S.upsertUser(message.from, cmd === 'start' && arg.startsWith('ref_') ? arg : null);
+  // the referral above is recorded before the gate; everything else needs channel membership
+  if (!(await isMember(u.id))) return reply(chat.id, JOIN_TEXT, joinKeyboard());
   try { await tick({ maxSend: 5 }); } catch { /* the tick must never break a command */ }
   const open = openRoundDate();
   const left = fmtLeft(cutoffMs(open) - now());

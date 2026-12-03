@@ -10,7 +10,7 @@ if (stage === 'schema') {
 } else if (stage === 'deploy') {
   const dist = path.join(root, 'web/dist');
   const files = []; (function walk(d) { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); fs.statSync(p).isDirectory() ? walk(p) : files.push(p); } })(dist);
-  const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff: 'font/woff', woff2: 'font/woff2', svg: 'image/svg+xml', png: 'image/png', json: 'application/json' };
+  const MIME = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff: 'font/woff', woff2: 'font/woff2', jpg: 'image/jpeg', svg: 'image/svg+xml', png: 'image/png', json: 'application/json' };
   const assets = files.map((p) => { const b64 = fs.readFileSync(p).toString('base64'); const ext = path.extname(p).slice(1); return { url: '/' + path.relative(dist, p).split(path.sep).join('/'), b64, type: MIME[ext] ?? 'application/octet-stream', size: fs.statSync(p).size, hash: crypto.createHash('sha256').update(b64 + ext).digest('hex').slice(0, 32) }; });
   const code = fs.readFileSync(path.join(root, 'worker/dist/worker.js'), 'utf8');
   const secrets = { BOT_TOKEN: fs.readFileSync(path.join(root, '.secrets/telegram_bot_token'), 'utf8').trim(), WEBHOOK_SECRET: fs.readFileSync(path.join(root, '.secrets/webhook_secret'), 'utf8').trim() };
