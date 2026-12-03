@@ -83,7 +83,7 @@ export function App() {
   const view: Me = cv ? { ...me, open: cv.open, live: cv.live, last: cv.last, lastDate: cv.lastDate, streak: cv.streak } : me;
   return (
     <>
-      <div className="brand"><span>Trend<b>&nbsp;Draft</b></span>
+      <div className="brand"><span className="row" style={{ gap: 8 }}><img src="/favicon.svg" alt="" width={26} height={26} style={{ borderRadius: 8 }} /><span>Trend<b>&nbsp;Draft</b></span></span>
         <span className="row">{me.streak > 0 && <span className="pill streak"><Icon n="flame" />{t.streak(me.streak)}</span>}<span className="pill">{me.stats.players} {t.players}</span></span></div>
       <ContestBar me={me} offset={offset} contest={contest} onPick={setContest} />
       {toast && <div className={`toast ${toast.bad ? 'bad' : ''}`}><Icon n={toast.bad ? 'x' : 'check'} />{toast.msg}</div>}
