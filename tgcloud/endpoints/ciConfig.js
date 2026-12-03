@@ -2,7 +2,7 @@
 import { admin, EndpointError } from '../lib/endpoint.js';
 import { kvSet, kvGet } from '../lib/db.js';
 
-const KEYS = ['app_url', 'miniapp_short', 'cg_plan', 'cg_key', 'solana_rpc'];
+const KEYS = ['app_url', 'miniapp_short', 'main_app', 'cg_plan', 'cg_key', 'solana_rpc'];
 export default admin(async (input) => {
   const set = [];
   for (const k of Object.keys(input)) {

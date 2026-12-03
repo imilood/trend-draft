@@ -7,6 +7,7 @@ export const miniAppShort = async () => (await kvGet('miniapp_short')) || ''; //
 /** Invite link. With a Main Mini App configured the link opens the app directly; otherwise it starts the bot with the ref. */
 export async function shareLink(refCode) {
   const short = await miniAppShort();
+  if ((await kvGet('main_app')) === '1') return `https://t.me/${BOT_USERNAME}?startapp=ref_${refCode}`; // bot has a Main Mini App: opens the game directly
   if (short) return `https://t.me/${BOT_USERNAME}/${short}?startapp=ref_${refCode}`;
   return `https://t.me/${BOT_USERNAME}?start=ref_${refCode}`;
 }
