@@ -43,7 +43,7 @@ function devHeaders(): Record<string, string> {
 async function http<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(path, { ...init, headers: { ...devHeaders(), ...(init?.headers ?? {}) } });
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new ApiError(r.status, body.error ?? body.code ?? 'error', body.message);
+  if (!r.ok) throw new ApiError(r.status, String(body.error ?? body.code ?? 'error').toLowerCase(), body.message);
   return body as T;
 }
 
@@ -52,7 +52,7 @@ export function call<T>(name: string, input: Record<string, unknown> = {}, legac
   if (tg?.initData && slCall) {
     return new Promise<T>((resolve, reject) => {
       (window as unknown as { Telegram: { WebApp: { Serverless: { call: SlCall } } } }).Telegram.WebApp.Serverless.call(name, input, (err, res) => {
-        if (err) reject(new ApiError(0, err.parameters?.code ?? err.type ?? 'error', err.message)); else resolve(res as T);
+        if (err) reject(new ApiError(0, String(err.parameters?.code ?? err.type ?? 'error').toLowerCase(), err.message)); else resolve(res as T);
       });
     });
   }

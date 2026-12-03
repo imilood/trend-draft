@@ -30,14 +30,28 @@ const safeEq = (a, b) => { if (a.length !== b.length) return false; let d = 0; f
 
 async function handleApi(req, env, name) {
   const fn = registry[name];
-  if (!fn || name.startsWith('ci')) return json({ code: 'not_found' }, 404);
-  const initData = await verifyInitData(req.headers.get('x-tg-init-data') ?? '', env.BOT_TOKEN);
-  if (!initData) return json({ code: 'UNAUTHORIZED', message: 'Open this from Telegram' }, 401);
+  if (!fn || name.startsWith('ci')) return json({ ok: false, code: 'not_found', error_code: 404, description: 'Not found' }, 404);
+  // The Telegram client's own SDK (Telegram.WebApp.Serverless.call) POSTs here with `Authorization: TMA <base64 initData>` and expects
+  // an envelope { ok, result } / { ok:false, error_code, description, parameters }. Our own fetch path sends `x-tg-init-data` and plain JSON.
+  const auth = req.headers.get('authorization') ?? '';
+  const envelope = /^TMA /i.test(auth);
+  let raw = req.headers.get('x-tg-init-data') ?? '';
+  if (!raw && envelope) { try { raw = atob(auth.slice(4).trim()); } catch { raw = ''; } }
+  const ok = (result) => json(envelope ? { ok: true, result } : result);
+  const fail = (status, code, message, type = 'EndpointError') => json(envelope ? { ok: false, error_code: status, error_type: type, description: message, parameters: { code } } : { code, message }, status);
+  const initData = await verifyInitData(raw, env.BOT_TOKEN);
+  if (!initData) {
+    console.warn('api unauthorized', name, JSON.stringify({ envelope, rawLen: raw.length, ua: (req.headers.get('user-agent') ?? '').slice(0, 60) }));
+    return fail(401, 'UNAUTHORIZED', 'Open this from Telegram', 'Unauthorized');
+  }
   let input = {}; try { input = await req.json(); } catch { /* empty body */ }
-  try { return json(await fn(input, { initData })); }
+  try { return ok(await fn(input, { initData })); }
   catch (e) {
-    if (e instanceof EndpointError) return json({ code: e.parameters?.code ?? 'ENDPOINT_ERROR', message: e.description }, 400);
-    console.error('endpoint error', name, String(e?.stack ?? e).slice(0, 400)); return json({ code: 'internal' }, 500);
+    if (e instanceof EndpointError) return fail(400, e.parameters?.code ?? 'ENDPOINT_ERROR', e.description);
+    const msg = `${new Date().toISOString()} ${name} uid=${initData.user.id} ${String(e?.stack ?? e).slice(0, 300)}`;
+    console.error('endpoint error', msg);
+    try { await kvSet('last_api_error', msg); } catch { /* ignore */ }
+    return fail(500, 'internal', 'Internal error', 'InternalError');
   }
 }
 
