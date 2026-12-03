@@ -2,6 +2,9 @@
 
 **Predict what will trend on CoinGecko tomorrow.** A free-to-play Telegram Mini App + bot. Every day you draft 3 coins you think will appear on CoinGecko's trending list the next day. Everyone's picks are locked at 00:00 UTC and **fingerprinted on Solana**, so nobody (including us) can change them afterwards. No money, no wallet, no gambling.
 
+> **Hosting update:** the primary deployment is now **Telegram Serverless** (free, built into Telegram): the backend lives in `tgcloud/`, the Mini App
+> is hosted by Telegram at `https://app<id>.tgcloud.ai/`. See [docs/SERVERLESS.md](docs/SERVERLESS.md). The Node/Express/Fly code in `server/` is the legacy path and still works.
+
 Built for the Superteam Earn x CoinGecko "Long Tail" hackathon. Data by [CoinGecko](https://www.coingecko.com).
 
 | Draft | Locked + proof | Result card |

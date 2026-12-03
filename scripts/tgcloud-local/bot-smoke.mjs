@@ -1,0 +1,23 @@
+// Drives the bot handlers through the local shim and prints what the bot would send (JSON on the last line).
+import { boot } from './load.mjs';
+const tg = await boot();
+globalThis.__tdNow = Date.parse('2026-12-05T10:00:00Z');
+const calls = () => globalThis.__tdApiCalls.splice(0);
+const from = { id: 777, first_name: 'Ann', is_bot: false, language_code: 'en' };
+const say = async (text, chat = { id: 777, type: 'private' }) => { await tg.handler('message', { message_id: 1, from, chat, text }); return calls(); };
+const out = {};
+await tg.lib('db').then(async (d) => d.run`UPDATE kv SET v=v WHERE 0`);
+await tg.lib('store').then(async (S) => { await S.upsertUser({ id: 5, first_name: 'Inviter' }); });
+const inviter = (await (await tg.lib('db')).get`SELECT ref_code FROM users WHERE id=5`).ref_code;
+out.start = await say(`/start ref_${inviter}`);
+out.todayEmpty = await say('/today');
+await tg.endpoint('saveDraft', { coinIds: ['bitcoin', 'ethereum', 'solana'] }, from);
+out.today = await say('/today@TrendDraftBot');
+out.help = await say('/help');
+out.invite = await say('/invite');
+out.group = await say('/play', { id: -100, type: 'supergroup' });
+out.ignored = await say('hello there');
+await tg.handler('my_chat_member', { chat: { id: 777, type: 'private' }, new_chat_member: { status: 'kicked' } });
+out.mutedAfterBlock = (await (await tg.lib('db')).get`SELECT muted FROM users WHERE id=777`).muted;
+out.refBy = (await (await tg.lib('db')).get`SELECT ref_by FROM users WHERE id=777`).ref_by;
+console.log('BOTJSON:' + JSON.stringify(out));

@@ -16,7 +16,11 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p web/tsconfig.json",
     "test": "vitest run",
     "simulate": "tsx scripts/simulate.ts",
-    "screenshots": "tsx scripts/screenshots.ts"
+    "screenshots": "tsx scripts/screenshots.ts",
+    "deploy": "npm run build:web && tgcloud push",
+    "simulate:serverless": "node --import ./scripts/tgcloud-local/register.mjs scripts/tgcloud-local/simulate.mjs",
+    "dev:serverless": "node --import ./scripts/tgcloud-local/register.mjs scripts/tgcloud-local/server.mjs",
+    "tg:status": "tgcloud status"
   },
   "dependencies": {
     "@fontsource/inter": "^5.3.0",
@@ -28,6 +32,7 @@
     "grammy": "^1.48.0"
   },
   "devDependencies": {
+    "@tgcloud/cli": "^0.2.0",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",

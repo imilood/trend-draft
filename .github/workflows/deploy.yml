@@ -1,0 +1,22 @@
+# Deploys the Mini App + bot code to Telegram Serverless on every push to main.
+# Needs the repository secret TGCLOUD_TOKEN (BotFather -> your bot -> Serverless -> CLI Access -> Access token).
+name: deploy
+on:
+  push: { branches: [main], paths: ['tgcloud/**', 'web/**', 'tgcloud.jsonc', 'package*.json'] }
+  workflow_dispatch: {}
+concurrency: { group: deploy, cancel-in-progress: false }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:web
+      - run: npx tgcloud push
+        env: { TGCLOUD_TOKEN: '${{ secrets.TGCLOUD_TOKEN }}' }
+      - run: npx tgcloud migrate --safe # additive schema changes only; anything destructive stays manual
+        env: { TGCLOUD_TOKEN: '${{ secrets.TGCLOUD_TOKEN }}' }

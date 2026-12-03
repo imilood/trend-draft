@@ -1,0 +1,70 @@
+// Tests for the Telegram Serverless build (tgcloud/): pure modules directly, the whole loop through the local shim in a child process.
+import { describe, it, expect } from 'vitest';
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+import { sha256hex } from '../tgcloud/lib/sha256.js';
+import * as M from '../tgcloud/lib/merkle.js';
+import * as legacy from '../server/merkle';
+import { scoreEntry, dayStats } from '../tgcloud/lib/game.js';
+import * as legacyGame from '../server/game';
+
+const root = path.resolve(import.meta.dirname, '..');
+
+describe('sha256 (pure JS, runs inside the isolate)', () => {
+  it('matches node:crypto for ascii, unicode and block-boundary lengths', () => {
+    const inputs = ['', 'abc', 'td1|2026-12-05|42|bitcoin,ethereum,solana|deadbeef', 'сыр 🧀 日本語 \u{1F680}', 'x'.repeat(55), 'x'.repeat(56), 'x'.repeat(63), 'x'.repeat(64), 'x'.repeat(65), 'y'.repeat(1000)];
+    for (const s of inputs) expect(sha256hex(s)).toBe(createHash('sha256').update(s).digest('hex'));
+  });
+});
+
+describe('Serverless modules are byte-compatible with the Node build', () => {
+  it('same leaves, roots and proofs', () => {
+    const leaves = Array.from({ length: 7 }, (_, i) => M.leafFor('2026-12-05', 100 + i, ['c', 'a', 'b'], 'n' + i));
+    expect(leaves).toEqual(Array.from({ length: 7 }, (_, i) => legacy.leafFor('2026-12-05', 100 + i, ['c', 'a', 'b'], 'n' + i)));
+    const t = M.buildTree(leaves), lt = legacy.buildTree(leaves);
+    expect(t.root).toBe(lt.root);
+    for (const l of leaves) expect(M.verifyProof(l, M.proofFor(t, l)!, t.root)).toBe(true);
+    expect(M.memoForRound('2026-12-05', 7, t.root)).toBe(legacy.memoForRound('2026-12-05', 7, t.root));
+  });
+  it('same scoring', () => {
+    const snaps = [{ ts: 1, coins: [{ coinId: 'a', rank: 1 }, { coinId: 'b', rank: 9 }] }, { ts: 2, coins: [{ coinId: 'a', rank: 3 }, { coinId: 'c', rank: 5 }] }];
+    const inp = (stats: unknown) => ({ coinIds: ['a', 'b', 'x'], stats, pickCounts: new Map([['a', 7], ['b', 1]]), totalPlayers: 8, minPlayersForContrarian: 5, previousStreak: 2 });
+    expect(scoreEntry(inp(dayStats(snaps)) as never)).toEqual(legacyGame.scoreEntry(inp(legacyGame.dayStats(snaps)) as never));
+  });
+});
+
+describe('whole game loop on the Serverless code (local shim, offline CoinGecko)', () => {
+  const r = spawnSync('node', ['--import', './scripts/tgcloud-local/register.mjs', 'scripts/tgcloud-local/simulate.mjs'], { cwd: root, env: { ...process.env, SIM_JSON: '1' }, encoding: 'utf8' });
+  const out = r.status === 0 ? JSON.parse(r.stdout.trim().split('\n').pop()!) : null;
+  it('runs without errors', () => { expect(r.stderr).toBe(''); expect(r.status).toBe(0); });
+  it('takes an hourly snapshot all day long, 24 per day', () => { for (const d of out.snapshotsPerDay.slice(0, 3)) expect(d.n).toBe(24); });
+  it('locks, scores and commits both rounds, and every proof verifies', () => {
+    for (const d of ['2026-12-05', '2026-12-06']) {
+      expect(out.rounds[d]).toMatchObject({ status: 'scored', entries: 12, players: 12, proofValid: true });
+      expect(out.rounds[d].memoSig).toMatch(/^SIM/);
+    }
+  });
+  it('pays the referral bonus up to the cap and queues the result messages', () => {
+    expect(out.referral).toEqual({ invited: 10, seasonBonus: 300 });
+    expect(out.messagesSent).toBeGreaterThanOrEqual(24);
+  });
+});
+
+describe('bot handlers on the Serverless code', () => {
+  const r = spawnSync('node', ['--import', './scripts/tgcloud-local/register.mjs', 'scripts/tgcloud-local/bot-smoke.mjs'], { cwd: root, encoding: 'utf8' });
+  const out = r.status === 0 ? JSON.parse(r.stdout.split('\n').find((l) => l.startsWith('BOTJSON:'))!.slice(8)) : null;
+  it('runs without errors', () => { expect(r.stderr).toBe(''); expect(r.status).toBe(0); });
+  it('/start welcomes, records the referral and offers the game', () => {
+    expect(out.start[0].params.text).toContain('Welcome to Trend Draft, Ann');
+    expect(out.start[0].params.reply_markup.inline_keyboard[0][0].text).toBe("Play today's draft");
+    expect(out.refBy).toBe(5);
+  });
+  it('/today reflects the saved draft, /help lists the commands, plain text is ignored', () => {
+    expect(out.todayEmpty[0].params.text).toContain('No picks yet');
+    expect(out.today[0].params.text).toContain('Bitcoin (BTC), Ethereum (ETH), Solana (SOL)');
+    expect(out.help[0].params.text).toContain('/play /today /results /board /invite');
+    expect(out.ignored).toEqual([]);
+  });
+  it('blocking the bot mutes the player', () => { expect(out.mutedAfterBlock).toBe(1); });
+});

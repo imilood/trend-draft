@@ -1,0 +1,26 @@
+# Hourly heartbeat for the Telegram Serverless deployment (Serverless has no cron of its own).
+# Needs repository secrets: TGCLOUD_TOKEN (required), SOLANA_SECRET_KEY (optional, enables the on-chain memos).
+name: tick
+on:
+  schedule: [{ cron: '7 * * * *' }]
+  workflow_dispatch: {}
+permissions: { contents: write }
+concurrency: { group: tick, cancel-in-progress: false }
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npx tsx scripts/ci-tick.ts
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
+          SOLANA_SECRET_KEY: ${{ secrets.SOLANA_SECRET_KEY }}
+          SOLANA_CLUSTER: devnet
+      - name: Commit new dataset files
+        run: |
+          git config user.name "trend-draft-bot"; git config user.email "actions@users.noreply.github.com"
+          git add dataset && (git diff --cached --quiet || (git commit -m "dataset: hourly CoinGecko trending snapshots" && git push))

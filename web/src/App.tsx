@@ -204,7 +204,7 @@ function Live({ me, say }: { me: Me; say: (m: string, bad?: boolean) => void }) 
           <div className="sub">{t.trendedOf(last.score.hits, last.score.picks.length)}{last.score.perfect ? ` · ${t.perfect} +${last.score.perfect}` : ''}{last.score.streakBonus ? ` · ${t.streakBonus} +${last.score.streakBonus}` : ''}</div>
           <div style={{ marginTop: 6 }}>{last.picks.map((p) => <PickLine key={p.coinId} p={p} />)}</div>
           <button className="btn" style={{ marginTop: 14 }} onClick={() => shareLink(me.referral.link, `I scored ${last.score.total} points on Trend Draft (${last.score.hits}/${last.score.picks.length} coins trended). Beat me!`)}>{t.share}</button>
-          <img className="cardimg" src={last.cardUrl} alt="" loading="lazy" />
+          {last.cardUrl && <img className="cardimg" src={last.cardUrl} alt="" loading="lazy" />}
           {last.round.commit && <div className="hr" />}
           {last.round.commit && <div className="mono">{last.round.commit.memo}</div>}
         </div>

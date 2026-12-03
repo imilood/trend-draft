@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json",
+  "static": {
+    // The Mini App: Vite build of web/ (npm run build:web). Hosted at https://app<app_id>.tgcloud.ai/
+    "source": "web/dist",
+    // Serve index.html for unknown paths (client-side routing):
+    "spa": true,
+    // Vite content-hashes everything under /assets, so browsers may cache it for a year:
+    "immutable": ["/assets/*"],
+    "headers": [{ "path": "/*", "set": { "Referrer-Policy": "no-referrer" } }]
+  }
+}

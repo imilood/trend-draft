@@ -6,6 +6,7 @@ import path from 'node:path';
 import puppeteer from 'puppeteer-core';
 
 const root = path.resolve(import.meta.dirname, '..');
+const SERVERLESS = process.env.SHOTS_BACKEND === 'serverless'; // default: the legacy Node server; serverless: tgcloud/ code on the local shim
 const out = process.env.SHOTS_DIR ?? path.join(root, 'screenshots-build');
 const DB = '/tmp/trenddraft-shots.sqlite';
 const PORT = Number(process.env.SHOTS_PORT ?? 18431);
@@ -14,13 +15,15 @@ if (!chrome) throw new Error('Set CHROME_PATH to a Chrome/Chromium binary');
 fs.mkdirSync(out, { recursive: true });
 
 console.log('seeding simulated 3-day history…');
-const sim = spawnSync('npx', ['tsx', 'scripts/simulate.ts'], { cwd: root, env: { ...process.env, SIM_DB: DB }, encoding: 'utf8' });
+const sim = SERVERLESS
+  ? spawnSync('node', ['--import', './scripts/tgcloud-local/register.mjs', 'scripts/tgcloud-local/simulate.mjs'], { cwd: root, env: { ...process.env, TG_LOCAL_DB: DB }, encoding: 'utf8' })
+  : spawnSync('npx', ['tsx', 'scripts/simulate.ts'], { cwd: root, env: { ...process.env, SIM_DB: DB }, encoding: 'utf8' });
 if (sim.status !== 0) { console.error(sim.stdout, sim.stderr); process.exit(1); }
 
 if (await fetch(`http://localhost:${PORT}/healthz`).then(() => true, () => false)) throw new Error(`Port ${PORT} is already in use (set SHOTS_PORT)`);
-const server = spawn('npx', ['tsx', 'server/index.ts'], {
+const server = spawn(SERVERLESS ? 'node' : 'npx', SERVERLESS ? ['--import', './scripts/tgcloud-local/register.mjs', 'scripts/tgcloud-local/server.mjs'] : ['tsx', 'server/index.ts'], {
   cwd: root, stdio: 'ignore', detached: true, // own process group, so the whole tree can be killed (npx/tsx spawn children)
-  env: { ...process.env, PORT: String(PORT), DB_PATH: DB, COINGECKO_OFFLINE: '1', DEV_AUTH: '1', SOLANA_DISABLED: '1', FAKE_NOW: '2026-12-07T13:00:00Z', BOT_TOKEN: '', PUBLIC_URL: '', BOT_USERNAME: 'TrendDraftBot', MINIAPP_SHORT_NAME: 'play' },
+  env: { ...process.env, PORT: String(PORT), DB_PATH: DB, TG_LOCAL_DB: DB, COINGECKO_OFFLINE: '1', DEV_AUTH: '1', SOLANA_DISABLED: '1', FAKE_NOW: '2026-12-07T13:00:00Z', BOT_TOKEN: '', PUBLIC_URL: '', BOT_USERNAME: 'TrendDraftBot', MINIAPP_SHORT_NAME: 'play' },
 });
 const base = `http://localhost:${PORT}`;
 for (let i = 0; i < 60; i++) { try { if ((await fetch(base + '/healthz')).ok) break; } catch { /* wait */ } await new Promise((r) => setTimeout(r, 500)); }

@@ -11,7 +11,7 @@ export interface Me {
   now: number;
   open: RoundPub & { msLeft: number; draft: { coins: Coin[]; updatedAt: number } | null };
   live: RoundPub & { picks: { coin: Coin; hit: boolean; bestRank: number | null; appearances: number }[] | null; crowd: (Coin & { picks: number; share: number })[] };
-  last: { date: string; score: Score; picks: PickScore[]; cardUrl: string; round: RoundPub } | null;
+  last: { date: string; score: Score; picks: PickScore[]; cardUrl: string | null; round: RoundPub } | null;
   lastDate: string; streak: number;
   season: { season: { n: number; start: string; end: string }; total: number; bonus: number; hits: number; rounds: number; rank: number | null };
   referral: { link: string; invited: number; pointsPerInvite: number; cap: number };
@@ -19,25 +19,49 @@ export interface Me {
   rules: { draftSize: number; minPlayersForContrarian: number };
 }
 
-function headers(): Record<string, string> {
+/**
+ * Two backends behind one set of calls:
+ *  - serverless (default): Telegram Serverless endpoints, called with Telegram.WebApp.Serverless.call (init data is verified by the platform).
+ *    Outside Telegram (local dev / screenshots) the same endpoints are reached as POST /api/<name> on scripts/tgcloud-local/server.mjs.
+ *  - node (legacy, build with VITE_BACKEND=node): the Express API in server/.
+ */
+const BACKEND: string = (import.meta.env.VITE_BACKEND as string | undefined) ?? 'serverless';
+type SlCall = (name: string, input: object, cb: (err: { type?: string; message?: string; parameters?: { code?: string } } | null, res?: unknown) => void) => void;
+const slCall = (window as unknown as { Telegram?: { WebApp?: { Serverless?: { call?: SlCall } } } }).Telegram?.WebApp?.Serverless?.call;
+
+export class ApiError extends Error { constructor(public status: number, public code: string, msg?: string) { super(msg ?? code); } }
+
+function devHeaders(): Record<string, string> {
   const h: Record<string, string> = { 'content-type': 'application/json' };
   if (tg?.initData) h['x-tg-init-data'] = tg.initData;
   else if (devUser) { h['x-dev-user'] = devUser; if (devRef) h['x-dev-ref'] = devRef; }
   return h;
 }
-export class ApiError extends Error { constructor(public status: number, public code: string, msg?: string) { super(msg ?? code); } }
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(path, { ...init, headers: { ...headers(), ...(init?.headers ?? {}) } });
+async function http<T>(path: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(path, { ...init, headers: { ...devHeaders(), ...(init?.headers ?? {}) } });
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new ApiError(r.status, body.error ?? 'error', body.message);
+  if (!r.ok) throw new ApiError(r.status, body.error ?? body.code ?? 'error', body.message);
   return body as T;
 }
-export const getMe = () => api<Me>('/api/me');
-export const getCoins = (tab: string) => api<{ coins: Coin[]; snapshotAt: number | null }>(`/api/coins?tab=${tab}`);
-export const searchCoins = (q: string) => api<{ coins: Coin[] }>(`/api/coins/search?q=${encodeURIComponent(q)}`);
-export const saveDraft = (coinIds: string[]) => api<{ ok: boolean; date: string; coins: Coin[]; cardUrl: string }>('/api/draft', { method: 'PUT', body: JSON.stringify({ coinIds }) });
-export const markOnboarded = () => api('/api/onboarded', { method: 'POST', body: '{}' });
-export const getBoard = (scope: 'daily' | 'season', date?: string) => api<{ scope: string; date: string; season: { n: number; start: string; end: string }; rows: BoardRow[] }>(`/api/leaderboard?scope=${scope}${date ? `&date=${date}` : ''}`);
-export const getMyProof = (date: string) => api<{ date: string; userId: number; coinIds: string[]; nonce: string; leaf: string; proof: string[]; root: string; valid: boolean }>(`/api/verify/${date}/me`);
-export const getChain = (date: string) => api<{ committed: boolean; root?: string; onchain?: string; onchainMemo?: string | null; expectedMemo?: string; explorerUrl?: string | null; signature?: string | null; cluster?: string }>(`/api/verify/${date}`);
-export const withDev = (url: string) => url; // cards are public URLs
+
+export function call<T>(name: string, input: Record<string, unknown> = {}, legacy?: () => Promise<T>): Promise<T> {
+  if (BACKEND === 'node' && legacy) return legacy();
+  if (tg?.initData && slCall) {
+    return new Promise<T>((resolve, reject) => {
+      (window as unknown as { Telegram: { WebApp: { Serverless: { call: SlCall } } } }).Telegram.WebApp.Serverless.call(name, input, (err, res) => {
+        if (err) reject(new ApiError(0, err.parameters?.code ?? err.type ?? 'error', err.message)); else resolve(res as T);
+      });
+    });
+  }
+  return http<T>(`/api/${name}`, { method: 'POST', body: JSON.stringify(input) });
+}
+
+export const getMe = () => call<Me>('me', {}, () => http<Me>('/api/me'));
+export const getCoins = (tab: string) => call<{ coins: Coin[]; snapshotAt: number | null }>('coins', { tab }, () => http(`/api/coins?tab=${tab}`));
+export const searchCoins = (q: string) => call<{ coins: Coin[] }>('searchCoins', { q }, () => http(`/api/coins/search?q=${encodeURIComponent(q)}`));
+export const saveDraft = (coinIds: string[]) => call<{ ok: boolean; date: string; coins: Coin[]; cardUrl: string | null }>('saveDraft', { coinIds }, () => http('/api/draft', { method: 'PUT', body: JSON.stringify({ coinIds }) }));
+export const markOnboarded = () => call('markOnboarded', {}, () => http('/api/onboarded', { method: 'POST', body: '{}' }));
+export const getBoard = (scope: 'daily' | 'season', date?: string) => call<{ scope: string; date: string; season: { n: number; start: string; end: string }; rows: BoardRow[] }>('leaderboard', { scope, ...(date ? { date } : {}) }, () => http(`/api/leaderboard?scope=${scope}${date ? `&date=${date}` : ''}`));
+export const getMyProof = (date: string) => call<{ date: string; userId: number; coinIds: string[]; nonce: string; leaf: string; proof: string[]; root: string; valid: boolean }>('myProof', { date }, () => http(`/api/verify/${date}/me`));
+export const getChain = (date: string) => call<{ committed: boolean; root?: string; onchain?: string; onchainMemo?: string | null; expectedMemo?: string; explorerUrl?: string | null; signature?: string | null; cluster?: string }>('chain', { date }, () => http(`/api/verify/${date}`));
+export const withDev = (url: string) => url;

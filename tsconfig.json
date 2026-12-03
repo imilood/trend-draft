@@ -9,7 +9,14 @@
     "noEmit": true,
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
-    "types": ["node"]
+    "types": [
+      "node"
+    ],
+    "allowJs": true
   },
-  "include": ["server", "scripts", "test"]
+  "include": [
+    "server",
+    "scripts",
+    "test"
+  ]
 }
