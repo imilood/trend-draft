@@ -14,6 +14,7 @@ if (stage === 'schema') {
   const assets = files.map((p) => { const b64 = fs.readFileSync(p).toString('base64'); const ext = path.extname(p).slice(1); return { url: '/' + path.relative(dist, p).split(path.sep).join('/'), b64, type: MIME[ext] ?? 'application/octet-stream', size: fs.statSync(p).size, hash: crypto.createHash('sha256').update(b64 + ext).digest('hex').slice(0, 32) }; });
   const code = fs.readFileSync(path.join(root, 'worker/dist/worker.js'), 'utf8');
   const secrets = { BOT_TOKEN: fs.readFileSync(path.join(root, '.secrets/telegram_bot_token'), 'utf8').trim(), WEBHOOK_SECRET: fs.readFileSync(path.join(root, '.secrets/webhook_secret'), 'utf8').trim() };
+  const solKey = path.join(root, '.secrets/solana_committer.json'); if (fs.existsSync(solKey)) secrets.SOLANA_SECRET_KEY = fs.readFileSync(solKey, 'utf8').trim();
   console.log(`async()=>{
 const A=${JSON.stringify(assets)}; const CODE=${JSON.stringify(code)}; const SEC=${JSON.stringify(secrets)};
 const manifest={}; for(const a of A) manifest[a.url]={hash:a.hash,size:a.size};

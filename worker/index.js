@@ -2,6 +2,7 @@
 import { setEnv, EndpointError, BotApiError } from 'sdk';
 import { tick } from '../tgcloud/lib/tick.js';
 import { pendingMemos, stats } from '../tgcloud/lib/store.js';
+import { postPendingMemos } from './solana.js';
 import { kvSet } from '../tgcloud/lib/db.js';
 import message from '../tgcloud/handlers/message.js';
 import myChatMember from '../tgcloud/handlers/my_chat_member.js';
@@ -87,7 +88,7 @@ export default {
   },
   async scheduled(_evt, env, ctx) {
     setEnv(env);
-    ctx.waitUntil((async () => { const did = await tick({ force: true, maxSend: 40 }); console.log('cron tick', did.join(',') || 'nothing', JSON.stringify(await stats()), 'pendingMemos', (await pendingMemos()).length); })());
+    ctx.waitUntil((async () => { const did = await tick({ force: true, maxSend: 40 }); console.log('cron tick', did.join(',') || 'nothing', JSON.stringify(await stats()), 'pendingMemos', (await pendingMemos()).length); try { console.log('memos', JSON.stringify(await postPendingMemos(env))); } catch (e) { console.warn('memo hook', String(e).slice(0, 200)); } })());
   },
 };
 export { kvSet, BotApiError };

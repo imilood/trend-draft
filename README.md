@@ -1,56 +1,83 @@
 # Trend Draft
 
-**Predict what will trend on CoinGecko tomorrow.** A free-to-play Telegram Mini App + bot. Every day you draft 3 coins you think will appear on CoinGecko's trending list the next day. Everyone's picks are locked at 00:00 UTC and **fingerprinted on Solana**, so nobody (including us) can change them afterwards. No money, no wallet, no gambling.
+**Guess which coins will trend on CoinGecko.** A free Telegram Mini App game for crypto newcomers: pick 3 coins, wait for the round to lock, and see exactly why you scored. No wallet, no money, no gambling.
 
-> **Hosting update:** the primary deployment is now **Telegram Serverless** (free, built into Telegram): the backend lives in `tgcloud/`, the Mini App
-> is hosted by Telegram at `https://app<id>.tgcloud.ai/`. See [docs/SERVERLESS.md](docs/SERVERLESS.md). The Node/Express/Fly code in `server/` is the legacy path and still works.
+- **Play:** https://t.me/TrendDraftBot (Telegram) · web build: https://play.funway.site (open it from Telegram, it needs Telegram's sign-in)
+- **Channel:** https://t.me/trenddraft
+- **Built for:** Superteam Earn x CoinGecko "Long Tail" hackathon, Consumer Apps track. Data by [CoinGecko](https://www.coingecko.com).
+- **Demo video:** see the submission page (also reproducible with `node scripts/demo-video.mjs`).
 
-Built for the Superteam Earn x CoinGecko "Long Tail" hackathon. Data by [CoinGecko](https://www.coingecko.com).
-
-| Draft | Locked + proof | Result card |
+| Intro | Home: Pick, Lock, Results | Pick 3 coins |
 |---|---|---|
-| ![draft](docs/screenshots/04-draft-picked.png) | ![live](docs/screenshots/07-live-result.png) | ![card](docs/screenshots/card-result.png) |
+| ![intro](docs/screenshots-v2/01-onboarding.png) | ![home](docs/screenshots-v2/02-home.png) | ![pick](docs/screenshots-v2/03-pick.png) |
 
-More screenshots: [`docs/screenshots/`](docs/screenshots) (onboarding, search, boards, invite, Persian RTL, Armenian, Telegram light theme, all three share cards). Product spec: [`docs/SPEC.md`](docs/SPEC.md). Plan: [`docs/PLAN.md`](docs/PLAN.md). Growth: [`docs/GROWTH.md`](docs/GROWTH.md). Launch + hosting: [`docs/LAUNCH.md`](docs/LAUNCH.md). Design system (Aave style, dark + light, Persian RTL): [`design/DESIGN.md`](design/DESIGN.md).
+| Why you scored | Leaderboard | Invite |
+|---|---|---|
+| ![results](docs/screenshots-v2/04-results.png) | ![board](docs/screenshots-v2/05-leaderboard.png) | ![invite](docs/screenshots-v2/06-invite.png) |
+
+(Screenshots use simulated players. Light theme: `docs/screenshots-v2/07-home-light.png`.)
+
+## How to play (3 steps)
+1. **Pick** 3 coins you think will show up on CoinGecko's trending list. Choose a contest: hourly, 4-hour, daily or weekly.
+2. **Lock**: at the cutoff your picks are sealed and a fingerprint of everyone's picks is written to Solana, so nobody can change them.
+3. **Results**: each coin that trended earns +100, plus rank and rare-pick bonuses. The results screen lists where every point came from. Invite friends for +30 points each.
 
 ## How CoinGecko is used
+CoinGecko is the game's source of truth. Nothing is scored without it.
+
 | Endpoint | Used for |
 |---|---|
-| `GET /search/trending` | **The scoring source.** Snapshotted every hour (HH:02 UTC) into SQLite; a coin "trended" on a UTC day if it appeared in any snapshot that day (best rank counts for the rank bonus). |
-| `GET /coins/markets` | Coin universe (top 250 + trending): name, logo, price, 24h change, market-cap rank for the draft screen. |
+| `GET /search/trending` | **Scoring source.** Snapshotted on a schedule; a coin "trended" in a round if it appeared in a snapshot inside that round's window (best rank feeds the rank bonus). |
+| `GET /coins/markets` | Coin list for the pick screen: name, logo, price, 24h change, market-cap rank. |
 | `GET /search` | Pick any coin by name or symbol. |
 
-The hourly snapshots are exposed as an open dataset: `/api/dataset/trending/<YYYY-MM-DD>` (JSON) and `/api/dataset/trending.csv`. Works on the free public API (no key); set `COINGECKO_API_KEY` and `COINGECKO_PLAN=demo|pro` for a Demo/Analyst key. The client throttles, caches and retries on 429.
+The hourly snapshots are the dataset behind every score. The client caches, throttles and retries on 429. It works on the free public API; set `COINGECKO_API_KEY` + `COINGECKO_PLAN=demo|pro` for a key.
 
 ## How Solana is used
-At the cutoff the server builds a Merkle tree over all players' sealed picks (leaf = `sha256("td1|date|userId|sortedCoinIds|nonce")`, sorted-pair sha256 parents) and posts the root with the **Memo program**:
+When a round locks, the app builds a Merkle tree over all sealed picks (leaf = `sha256("td1|date|userId|sortedCoinIds|nonce")`) and posts the root with the **Memo program**:
 
 ```
-td1:2026-12-05:42:9f2c...   (round date, number of players, merkle root)
-td1r:2026-12-05:ab31...     (after scoring: hash of the final results)
+td1:<round>:<players>:<merkle root>     at lock
+td1r:<round>:<results hash>             after scoring
 ```
-Each player can press **Verify my picks** in the Mini App: the browser fetches their proof and recomputes the root with WebCrypto. Anyone can call `GET /api/verify/<date>` to check that the memo on-chain equals the database. Devnet by default, `SOLANA_CLUSTER=mainnet-beta` for mainnet. If the committer has no funds the commit is queued and retried (a late commit is flagged).
+Players press **Verify my picks** and the browser recomputes the root with WebCrypto from their proof. Anyone can read the memo from the chain and compare it. Devnet by default (`SOLANA_CLUSTER`).
 
-## Quick start (judges: nothing to sign up for)
-Requires Node >= 22.13 (uses the built-in `node:sqlite`).
+Transactions are signed **inside the Cloudflare Worker** (`worker/solana.js`: WebCrypto Ed25519 + a hand-built legacy transaction, no SDK) from a cron trigger. Committer wallet (devnet): [`CrW19DFX7vgUoDJSAEAuH78UULRp8rSf3ZseUbLyz9Nk`](https://explorer.solana.com/address/CrW19DFX7vgUoDJSAEAuH78UULRp8rSf3ZseUbLyz9Nk?cluster=devnet).
+Example memo transaction: _pending, the devnet RPC faucet is closed and the committer wallet is waiting for devnet SOL (see docs/SUBMISSION.md)._ Until then rounds are still locked and hashed in the database and the memo is queued, never faked.
+
+## Architecture
+```
+Telegram client ── Mini App (React/Vite, web/) ──POST /api/<endpoint>──┐
+Telegram Bot API ── webhook POST /bot ─────────────────────────────────┤
+                                                                       ▼
+                         Cloudflare Worker (worker/index.js)  ── D1 (SQLite)
+                          · verifies Telegram initData (HMAC)    ── cron every 10 min:
+                          · endpoints + bot handlers (tgcloud/)      CoinGecko snapshot, lock, score,
+                          · channel gate, invites, contests          Solana memos (worker/solana.js)
+```
+The game code in `tgcloud/` is plain JS over a small DB/SDK interface. It runs on Cloudflare Workers + D1 (`worker/`), and the same code also runs on Telegram Serverless (`tgcloud.jsonc`, see [docs/SERVERLESS.md](docs/SERVERLESS.md)) and on a local SQLite shim (`scripts/tgcloud-local/`). `server/` is an older Node/Express version kept for reference.
+
+## Run it locally (no accounts needed)
+Node >= 22.13.
 ```bash
 git clone <this repo> && cd trend-draft
 npm install
-npm test                  # scoring rules, merkle proofs, calendar maths
-npm run simulate          # offline end-to-end: 12 fake players x 3 days, locks, merkle proofs, scoring, boards
+npm test                                  # 31 tests: scoring, merkle proofs, contests, bot flows
 npm run build:web
-cp .env.example .env      # defaults are fine for local use
-COINGECKO_OFFLINE=1 DEV_AUTH=1 SOLANA_DISABLED=1 npm start
-# open http://localhost:8787/?dev=1:Alice   (DEV_AUTH lets a browser act as a test user without Telegram)
+npm run simulate:serverless               # offline end-to-end: simulated players, locks, proofs, scoring
+cp .env.example .env
+# local server with bundled CoinGecko fixtures; open http://localhost:18431/?dev=1:Alice
+PORT=18431 TG_LOCAL_DB=/tmp/td.sqlite npm run dev:serverless
 ```
-Drop `COINGECKO_OFFLINE=1` to use the live CoinGecko API. `npm run screenshots` regenerates the screenshots with headless Chrome (`CHROME_PATH` if not in `/usr/bin`).
 
-## Run the real bot
-1. Create a bot with [@BotFather](https://t.me/BotFather), put `BOT_TOKEN`, `BOT_USERNAME`, `PUBLIC_URL` (HTTPS) in `.env`. In BotFather `/newapp` point the Mini App at `PUBLIC_URL`.
-2. `npm run build:web && npm start`. The committer address is printed; fund it with devnet SOL at https://faucet.solana.com.
-3. Deploy: see [`docs/LAUNCH.md`](docs/LAUNCH.md) (`Dockerfile` and `fly.toml` included).
+## Deploy your own (Cloudflare Workers, free plan)
+1. Create a bot with [@BotFather](https://t.me/BotFather), a D1 database, and a Worker named `trend-draft`.
+2. `npm run build:web && node worker/build.mjs` bundles `worker/dist/worker.js` and `worker/schema.sql`.
+3. Apply `worker/schema.sql` and `worker/migrations/*.sql` to D1; deploy the bundle with assets from `web/dist`.
+4. Worker secrets: `BOT_TOKEN`, `WEBHOOK_SECRET`, optional `SOLANA_SECRET_KEY` (JSON array, devnet committer). Cron: `*/10 * * * *`.
+5. `BOT_TOKEN=… WEBHOOK_SECRET=… node scripts/tg-setup-worker.mjs https://your-domain` sets the webhook and menu button. Details: [docs/CLOUDFLARE.md](docs/CLOUDFLARE.md).
 
-Bot commands: `/start /play /today /results /board [season] /invite /mute /unmute /help`.
+Configuration is in [`.env.example`](.env.example). It lists every variable and contains no secrets.
 
 ## Game rules (short)
 +100 per coin that trends, +50/+30/+10 for rank 1-3/4-7/8+, contrarian bonus up to +50% for coins few players picked (needs >= 5 players), +50 perfect draft, +10 per streak day (max +50), +30 per invited friend (max 10). See [`docs/SPEC.md`](docs/SPEC.md).
