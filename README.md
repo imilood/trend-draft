@@ -42,8 +42,13 @@ td1r:<round>:<results hash>             after scoring
 ```
 Players press **Verify my picks** and the browser recomputes the root with WebCrypto from their proof. Anyone can read the memo from the chain and compare it. Devnet by default (`SOLANA_CLUSTER`).
 
-Transactions are signed **inside the Cloudflare Worker** (`worker/solana.js`: WebCrypto Ed25519 + a hand-built legacy transaction, no SDK) from a cron trigger. Committer wallet (devnet): [`CrW19DFX7vgUoDJSAEAuH78UULRp8rSf3ZseUbLyz9Nk`](https://explorer.solana.com/address/CrW19DFX7vgUoDJSAEAuH78UULRp8rSf3ZseUbLyz9Nk?cluster=devnet).
-Example memo transaction: _pending, the devnet RPC faucet is closed and the committer wallet is waiting for devnet SOL (see docs/SUBMISSION.md)._ Until then rounds are still locked and hashed in the database and the memo is queued, never faked.
+Transactions are signed with WebCrypto Ed25519 (`worker/solana.js`) and posted to Solana devnet. Committer wallet: [`CrW19DFX7vgUoDJSAEAuH78UULRp8rSf3ZseUbLyz9Nk`](https://explorer.solana.com/address/CrW19DFX7vgUoDJSAEAuH78UULRp8rSf3ZseUbLyz9Nk?cluster=devnet).
+
+Verified devnet memos (finalized, memo program, matching database hashes):
+- Results for the daily round on 2026-12-04: [`td1r:2026-12-04:bed1f549…`](https://explorer.solana.com/tx/MrEFjVwJ2w5W4s1Ypo7Lxj284LcT4fxTj82DevzyCnNdcA5Teibqokm11EV5MhFauVd8JAhdExhg1YXi57e4nCi?cluster=devnet)
+- Picks locked for that round: [`td1:2026-12-04:2:d740e0d0…`](https://explorer.solana.com/tx/3VPMJfUtGG5LYahe7QsPzL8Mqma6Rug9F6cdHwSoeSc3K8MBCHW2vfRsKK5fDD63CLUi5qNGe6yvZLdBg3JBRZeb?cluster=devnet)
+- Hourly contest (2026-12-03 12:00 UTC) lock and results: [lock](https://explorer.solana.com/tx/3EAMniA8KHprf2MUvJF6cC5edexULkewjUsQQjWzDffnG55UE4WuUSknR7zQ9LEgb1oMJ847UTAkqJxwYVzLSmtB?cluster=devnet), [results](https://explorer.solana.com/tx/4pTZ9nYiJ68UJBDkSmYc7CjG64CZrPFYNtism11eTfNDgfYn877rVZTTCqxduZJwcgYt34Pzs5W9RvtyiK1m8gWT?cluster=devnet)
+
 
 ## Architecture
 ```

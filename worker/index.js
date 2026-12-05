@@ -77,6 +77,13 @@ export default {
     setEnv(env);
     const url = new URL(req.url);
     if (url.pathname === '/healthz') { const s = await stats().catch((e) => ({ error: String(e.message).slice(0, 80) })); return json({ ok: true, stats: s }); }
+    // Manual trigger for the same path as cron (tick + Solana memos). Protected by the webhook secret.
+    if (url.pathname === '/cron' && req.method === 'POST') {
+      if (!safeEq(req.headers.get('x-telegram-bot-api-secret-token') ?? '', env.WEBHOOK_SECRET ?? '\0')) return json({ ok: false }, 401);
+      const did = await tick({ force: true, maxSend: 40 });
+      const memos = await postPendingMemos(env);
+      return json({ ok: true, did, memos, pending: (await pendingMemos()).length, stats: await stats() });
+    }
     if (url.pathname === '/bot' && req.method === 'POST') {
       if (!safeEq(req.headers.get('x-telegram-bot-api-secret-token') ?? '', env.WEBHOOK_SECRET ?? '\0')) return json({ ok: false }, 401);
       const upd = await req.json();

@@ -29,7 +29,13 @@ Nothing in the product works without this data, and the results screen shows the
 ## How Solana is used
 Each round's sealed picks form a Merkle tree (leaf = sha256 of date, user, sorted coin ids and a nonce). The root is posted on Solana with the Memo program when the round locks (`td1:<round>:<players>:<root>`), and a hash of the final results is posted after scoring (`td1r:...`). That makes picks provable: a player can press "Verify my picks" and the browser recomputes the root from their Merkle proof, and anyone can compare it with the memo on-chain. Transactions are signed inside the Cloudflare Worker with WebCrypto Ed25519 and a hand-built transaction (`worker/solana.js`), on devnet.
 
-Honest status: the devnet RPC faucet is closed and the public web faucets need a GitHub login or a captcha, so the committer wallet `CrW19DFX7vgUoDJSAEAuH78UULRp8rSf3ZseUbLyz9Nk` still needs devnet SOL. Until then commits are queued and flagged "posting to Solana" in the app. The signing code was checked against the devnet RPC (`simulateTransaction` with signature verification accepts the transaction; it only rejects the unfunded fee payer). Once funded, the next cron run posts the memos.
+The committer wallet `CrW19DFX7vgUoDJSAEAuH78UULRp8rSf3ZseUbLyz9Nk` is funded on devnet. Real, finalized memo transactions:
+
+- Daily results (2026-12-04), memo `td1r:2026-12-04:bed1f5490aead9337b9b1d66dcdd7ead07f127216ac3b20efcfcee825824452f`: https://explorer.solana.com/tx/MrEFjVwJ2w5W4s1Ypo7Lxj284LcT4fxTj82DevzyCnNdcA5Teibqokm11EV5MhFauVd8JAhdExhg1YXi57e4nCi?cluster=devnet
+- Daily picks lock, memo `td1:2026-12-04:2:d740e0d0fa6a4e25ce120e3e2b58407aecfd91cff448be68ff3c2163bb121c9b`: https://explorer.solana.com/tx/3VPMJfUtGG5LYahe7QsPzL8Mqma6Rug9F6cdHwSoeSc3K8MBCHW2vfRsKK5fDD63CLUi5qNGe6yvZLdBg3JBRZeb?cluster=devnet
+- Hourly (2026-12-03 12:00 UTC) [lock](https://explorer.solana.com/tx/3EAMniA8KHprf2MUvJF6cC5edexULkewjUsQQjWzDffnG55UE4WuUSknR7zQ9LEgb1oMJ847UTAkqJxwYVzLSmtB?cluster=devnet) and [results](https://explorer.solana.com/tx/4pTZ9nYiJ68UJBDkSmYc7CjG64CZrPFYNtism11eTfNDgfYn877rVZTTCqxduZJwcgYt34Pzs5W9RvtyiK1m8gWT?cluster=devnet)
+
+These are the hashes already stored for those scored rounds, not fabricated results.
 
 ## Feedback on CoinGecko API / the track (optional)
 - `/search/trending` is perfect for a game, but it has no history. We snapshot it ourselves; a historical trending endpoint would remove that need.
@@ -38,6 +44,6 @@ Honest status: the devnet RPC faucet is closed and the public web faucets need a
 
 ## Pre-submit checklist
 - [ ] Push repo public (GitHub auth), check no `.secrets/` in it (history was audited: clean)
-- [ ] Fund committer wallet, wait for one real memo, put its explorer link in README + this file + re-record the proof scene (`EXPLORER_URL=<link> node scripts/demo-video.mjs`)
+- [x] Fund committer wallet, post real memos, explorer link in README + this file + re-record the proof scene (`EXPLORER_URL=https://explorer.solana.com/tx/MrEFjVwJ2w5W4s1Ypo7Lxj284LcT4fxTj82DevzyCnNdcA5Teibqokm11EV5MhFauVd8JAhdExhg1YXi57e4nCi?cluster=devnet node scripts/demo-video.mjs`)
 - [ ] Upload demo video, paste link
 - [ ] Submit the form

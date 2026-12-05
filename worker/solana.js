@@ -34,31 +34,53 @@ export async function signMemoTx(secretJson, memo, blockhash) {
   return { raw: btoa(bin), signature: b58encode(sig), payer: b58encode(payer) };
 }
 
-const RPCS = { devnet: 'https://api.devnet.solana.com', 'mainnet-beta': 'https://api.mainnet-beta.solana.com' };
+const RPCS = {
+  devnet: [
+    'https://api.devnet.solana.com',
+    'https://solana-devnet.api.onfinality.io/public',
+    'https://devnet.rpcpool.com',
+    'https://solana-devnet.g.alchemy.com/v2/demo',
+  ],
+  'mainnet-beta': ['https://api.mainnet-beta.solana.com'],
+};
 async function rpc(url, method, params) {
   const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
   const j = await r.json();
   if (j.error) throw new Error(`${method}: ${String(j.error.message).slice(0, 160)}`);
   return j.result;
 }
+async function rpcUrls(cluster) {
+  const pref = await kvGet('solana_rpc');
+  const list = [...(RPCS[cluster] || RPCS.devnet)];
+  if (pref) list.unshift(pref);
+  return [...new Set(list)];
+}
 
 /** Cron hook: post every pending memo (max 6 per run). Silent no-op without a key. */
 export async function postPendingMemos(env, { max = 6, cluster = 'devnet' } = {}) {
   if (!env.SOLANA_SECRET_KEY) return { skipped: 'no key' };
-  const url = (await kvGet('solana_rpc')) || RPCS[cluster];
+  const urls = await rpcUrls(cluster);
   const pending = (await pendingMemos()).slice(0, max);
   const done = [];
   for (const m of pending) {
-    try {
-      const { value } = await rpc(url, 'getLatestBlockhash', [{ commitment: 'finalized' }]);
-      const { raw, signature } = await signMemoTx(env.SOLANA_SECRET_KEY, m.memo, value.blockhash);
-      const sent = await rpc(url, 'sendTransaction', [raw, { encoding: 'base64', preflightCommitment: 'confirmed' }]);
-      await recordMemo({ kind: m.kind, date: m.date, signature: sent || signature, cluster });
-      done.push(`${m.kind}:${m.date}`);
-    } catch (e) {
-      const msg = String(e?.message ?? e);
-      console.warn('memo failed', m.kind, m.date, msg);
-      if (!/no record of a prior credit|insufficient|AccountNotFound|InvalidAccountForFee/i.test(msg)) await recordMemo({ kind: m.kind, date: m.date, error: msg });
+    let last = '';
+    let ok = false;
+    for (const url of urls) {
+      try {
+        const { value } = await rpc(url, 'getLatestBlockhash', [{ commitment: 'finalized' }]);
+        const { raw, signature } = await signMemoTx(env.SOLANA_SECRET_KEY, m.memo, value.blockhash);
+        const sent = await rpc(url, 'sendTransaction', [raw, { encoding: 'base64', preflightCommitment: 'confirmed' }]);
+        await recordMemo({ kind: m.kind, date: m.date, signature: sent || signature, cluster });
+        done.push({ kind: m.kind, date: m.date, signature: sent || signature });
+        ok = true;
+        break;
+      } catch (e) {
+        last = String(e?.message ?? e);
+        console.warn('memo failed', m.kind, m.date, url, last);
+      }
+    }
+    if (!ok) {
+      if (!/no record of a prior credit|insufficient|AccountNotFound|InvalidAccountForFee/i.test(last)) await recordMemo({ kind: m.kind, date: m.date, error: last });
       break;
     }
   }
