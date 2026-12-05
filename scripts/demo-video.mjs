@@ -39,6 +39,20 @@ const inApp = (fn, ...args) => page.evaluate((src, args) => { const d = document
 const clickText = (sel, text) => inApp((sel, text) => { const e = [...document.querySelectorAll(sel)].find((x) => x.textContent.includes(text)); if (e) e.click(); return !!e; }, sel, text);
 const scrollApp = (y) => inApp((y) => window.scrollTo({ top: y, behavior: 'smooth' }), y);
 
+// Fetch the explorer screenshot before recording so the proof scene is in the video.
+let explorerShot;
+if (process.env.EXPLORER_URL) {
+  const p2 = await b.newPage();
+  await p2.setViewport({ width: 1600, height: 900 });
+  await p2.goto(process.env.EXPLORER_URL, { waitUntil: 'domcontentloaded', timeout: 45000 }).catch(() => {});
+  await sleep(4000);
+  await p2.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /accept|opt-out/i.test(x.textContent || '')); b && b.click(); });
+  await sleep(500);
+  await p2.screenshot({ path: '/tmp/explorer.png' });
+  await p2.close();
+  explorerShot = 'data:image/png;base64,' + (await import('node:fs')).readFileSync('/tmp/explorer.png').toString('base64');
+}
+
 const rec = await page.screencast({ path: OUT, speed: 1 });
 await card('Can you guess what will <b>trend</b>?', 'Trend Draft turns CoinGecko\'s trending list into a free daily game you play inside Telegram.', 'Superteam × CoinGecko · Long Tail · Consumer Apps', 7);
 await card('The problem', 'Newcomers face thousands of coins and no safe way to learn how the market moves. Trend Draft is a 10-second habit: pick 3 coins, wait, learn why you scored.', '', 8);
@@ -75,9 +89,7 @@ await clickText('.nav button', 'Leaders'); await sleep(7000);
 await cap('Invite', 'One tap to invite', 'Opens Telegram\'s share sheet with a ready card. Each friend who plays gives you +30 points.');
 await clickText('.nav button', 'Invite'); await sleep(8000);
 
-let shot;
-if (process.env.EXPLORER_URL) { const p2 = await b.newPage(); await p2.setViewport({ width: 1600, height: 900 }); await p2.goto(process.env.EXPLORER_URL, { waitUntil: 'networkidle2' }).catch(() => {}); await sleep(3000); await p2.screenshot({ path: '/tmp/explorer.png' }); shot = 'data:image/png;base64,' + (await import('node:fs')).readFileSync('/tmp/explorer.png').toString('base64'); }
-await card('Provable on <b>Solana</b>', 'Each round\'s picks become a Merkle root, posted with the Memo program. Players verify their own picks in the app; anyone can recompute the root.', shot ? 'Real devnet transaction' : `Committer wallet on devnet: ${WALLET.slice(0, 8)}…${WALLET.slice(-6)}`, shot ? 10 : 12, shot);
+await card('Provable on <b>Solana</b>', 'Each round\'s picks become a Merkle root, posted with the Memo program. Players verify their own picks in the app; anyone can recompute the root.', explorerShot ? 'Real devnet transaction — explorer.solana.com' : `Committer wallet on devnet: ${WALLET.slice(0, 8)}…${WALLET.slice(-6)}`, explorerShot ? 10 : 12, explorerShot);
 await card('Try it now', 't.me/TrendDraftBot  ·  play.funway.site', 'Free · no wallet needed · open source', 6);
 await rec.stop();
 await b.close();
