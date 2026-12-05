@@ -3,9 +3,10 @@
 Deadline: 2026-12-15 23:59 UTC. Fill the form with the text below. Do not put any real secret anywhere in the form.
 
 ## Links
-- GitHub repo: (public repo URL, pending push)
+- GitHub repo: (pending: Cursor GitHub tools cannot create the repo or push; local history is ready at 763216e)
+- Team X: [@miloodk](https://x.com/miloodk)
 - Live app: https://play.funway.site (open via Telegram) and https://t.me/TrendDraftBot
-- Demo video (≤3 min): (YouTube/Loom/X link, file: trend-draft-demo.mp4, 2:11)
+- Demo video (≤3 min): (YouTube/Loom/X link, file: trend-draft-demo.mp4, 2:08)
 - Channel: https://t.me/trenddraft
 
 ## Project name
@@ -43,7 +44,7 @@ These are the hashes already stored for those scored rounds, not fabricated resu
 - The `thumb`/`large` logo URLs made a big difference to how understandable the app is for newcomers.
 
 ## Pre-submit checklist
-- [ ] Push repo public (GitHub auth), check no `.secrets/` in it (history was audited: clean)
+- [ ] Push repo public (secret audit of history + working tree is clean; blocked on GitHub create/push capability, see notes)
 - [x] Fund committer wallet, post real memos, explorer link in README + this file + re-record the proof scene (`EXPLORER_URL=https://explorer.solana.com/tx/MrEFjVwJ2w5W4s1Ypo7Lxj284LcT4fxTj82DevzyCnNdcA5Teibqokm11EV5MhFauVd8JAhdExhg1YXi57e4nCi?cluster=devnet node scripts/demo-video.mjs`)
 - [ ] Upload demo video, paste link
 - [ ] Submit the form
