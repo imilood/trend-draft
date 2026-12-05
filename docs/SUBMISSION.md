@@ -3,7 +3,7 @@
 Deadline: 2026-12-15 23:59 UTC. Fill the form with the text below. Do not put any real secret anywhere in the form.
 
 ## Links
-- GitHub repo: (pending: Cursor GitHub tools cannot create the repo or push; local history is ready at 763216e)
+- GitHub repo: https://github.com/imilood/trend-draft
 - Team X: [@miloodk](https://x.com/miloodk)
 - Live app: https://play.funway.site (open via Telegram) and https://t.me/TrendDraftBot
 - Demo video (≤3 min): (YouTube/Loom/X link, file: trend-draft-demo.mp4, 2:08)
